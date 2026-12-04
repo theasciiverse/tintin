@@ -1,5 +1,7 @@
 - check that block exit flag works
 
+- better handling of the mintty escape key setting
+
 - #format %L does not sub vars, check similar issues as well, maybe use str_len_str
 
 - Look into #format %P that strips escapes, make %p strip trailing spaces and color codes.
