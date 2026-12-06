@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -69,7 +58,7 @@ void add_line_history(struct session *ses, char *line)
 
 	root = ses->list[LIST_HISTORY];
 
-	if (HAS_BIT(root->flags, LIST_FLAG_IGNORE) || gtd->level->ignore)
+	if (IS_IGNORED(LIST_HISTORY) || HAS_BIT(root->flags, LIST_FLAG_IGNORE))
 	{
 		return;
 	}
@@ -145,6 +134,7 @@ DO_HISTORY(history_insert)
 DO_HISTORY(history_get)
 {
 	struct listroot *root = ses->list[LIST_HISTORY];
+	struct listnode *node;
 	char *arg3;
 	int cnt, min, max;
 
@@ -154,6 +144,13 @@ DO_HISTORY(history_get)
 	{
 		show_error(ses, LIST_COMMAND, "#SYNTAX: #HISTORY GET <VARIABLE> [LOWER BOUND] [UPPER BOUND]");
 
+		return;
+	}
+
+	if (root->used == 0)
+	{
+		show_error(ses, LIST_COMMAND, "HISTORY GET: THE HISTORY LIST IS EMPTY.");
+		
 		return;
 	}
 
@@ -198,15 +195,15 @@ DO_HISTORY(history_get)
 
 	cnt = 0;
 
-	set_nest_node_ses(ses, arg1, "");
+	node = set_nest_node_ses(ses, arg1, "{1}{}");
 
 	while (min <= max)
 	{
-		sprintf(arg2, "%s[%d]", arg1, ++cnt);
+		sprintf(arg2, "%d", ++cnt);
 
 		substitute(ses, root->list[min++]->arg1, arg3, SUB_SEC);
 
-		set_nest_node_ses(ses, arg2, "%s", arg3);
+		add_nest_node(node->root, arg2, arg3);
 	}
 
 	show_message(ses, LIST_COMMAND, "#HISTORY GET: %d LINES SAVED TO {%s}.", cnt, arg1);

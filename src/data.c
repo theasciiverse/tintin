@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -88,11 +77,12 @@ struct listroot *copy_list(struct session *ses, struct listroot *sourcelist, int
 			node->arg4  = str_dup_clone(sourcelist->list[i]->arg4);
 			node->shots = sourcelist->list[i]->shots;
 			node->group = strdup(sourcelist->list[i]->group);
+			node->mask  = sourcelist->list[i]->mask;
 
 			switch (type)
 			{
 				case LIST_ALIAS:
-					node->regex = tintin_regexp_compile(ses, node, node->arg1, PCRE2_ANCHORED);
+					node->regex = tintin_regex_compile(ses, node, node->arg1, PCRE2_ANCHORED);
 					break;
 
 				case LIST_ACTION:
@@ -100,12 +90,11 @@ struct listroot *copy_list(struct session *ses, struct listroot *sourcelist, int
 				case LIST_HIGHLIGHT:
 				case LIST_PROMPT:
 				case LIST_SUBSTITUTE:
-					node->regex = tintin_regexp_compile(ses, node, node->arg1, 0);
+					node->regex = tintin_regex_compile(ses, node, node->arg1, 0);
 					break;
 
 				case LIST_BUTTON:
 				case LIST_EVENT:
-//				case LIST_TICKER:
 				case LIST_PATHDIR:
 					node->val64 = sourcelist->list[i]->val64;
 					break;
@@ -118,10 +107,6 @@ struct listroot *copy_list(struct session *ses, struct listroot *sourcelist, int
 					}
 					break;
 
-				case LIST_VARIABLE:
-					copy_nest_node(ses->list[type], node, sourcelist->list[i]);
-					break;
-
 				case LIST_TICKER:
 					node->val64 = gtd->utime + (long long) (tintoi(node->arg3) * 1000000.0);
 
@@ -129,6 +114,10 @@ struct listroot *copy_list(struct session *ses, struct listroot *sourcelist, int
 					{
 						gtd->utime_next_tick = node->val64;
 					}
+					break;
+
+				case LIST_VARIABLE:
+					copy_nest_node(ses->list[type], node, sourcelist->list[i]);
 					break;
 
 				default:
@@ -162,6 +151,24 @@ struct listnode *create_node(char *arg1, char *arg2, char *arg3, char *arg4)
 	return node;
 }
 
+struct listnode *create_regex_node(struct session *ses, char *arg1, char *arg2, char *arg3, char *arg4)
+{
+	struct listnode *node;
+
+	node = (struct listnode *) calloc(1, sizeof(struct listnode));
+
+	node->arg1 = str_dup(arg1);
+	node->arg2 = str_dup(arg2);
+	node->arg3 = str_dup(arg3);
+	node->arg4 = str_dup(arg4);
+
+	node->flags = NODE_FLAG_CUSTOM;
+
+	node->regex = tintin_regex_compile(ses, node, node->arg1, 0);
+
+	return node;
+}
+
 struct listnode *create_node_list(struct listroot *root, char *arg1, char *arg2, char *arg3, char *arg4)
 {
 	struct listnode *node;
@@ -191,12 +198,19 @@ struct listnode *create_node_list(struct listroot *root, char *arg1, char *arg2,
 		node->shots = gtd->level->mshot;
 	}
 
-	node->group = HAS_BIT(root->flags, LIST_FLAG_CLASS) ? strdup(root->ses->group) : strdup("");
+	if (IS_IGNORED(LIST_CLASS))
+	{
+		node->group = strdup("");
+	}
+	else
+	{
+		node->group = HAS_BIT(root->flags, LIST_FLAG_CLASS) ? strdup(root->ses->group) : strdup("");
+	}
 
 	switch (root->type)
 	{
 		case LIST_ALIAS:
-			node->regex = tintin_regexp_compile(root->ses, node, node->arg1, PCRE2_ANCHORED);
+			node->regex = tintin_regex_compile(root->ses, node, node->arg1, PCRE2_ANCHORED);
 			break;
 
 		case LIST_ACTION:
@@ -204,7 +218,7 @@ struct listnode *create_node_list(struct listroot *root, char *arg1, char *arg2,
 		case LIST_HIGHLIGHT:
 		case LIST_PROMPT:
 		case LIST_SUBSTITUTE:
-			node->regex = tintin_regexp_compile(root->ses, node, node->arg1, 0);
+			node->regex = tintin_regex_compile(root->ses, node, node->arg1, 0);
 			break;
 
 		case LIST_DELAY:
@@ -214,6 +228,13 @@ struct listnode *create_node_list(struct listroot *root, char *arg1, char *arg2,
 			{
 				gtd->utime_next_delay = node->val64;
 			}
+			break;
+
+		case LIST_BUTTON:
+		case LIST_CLASS:
+		case LIST_COMMAND:
+		case LIST_HISTORY:
+			node->mask = string_mask(node->arg1);
 			break;
 
 		case LIST_TICKER:
@@ -381,16 +402,13 @@ void delete_node(struct session *ses, int type, struct listnode *node)
 {
 	if (HAS_BIT(list_table[type].flags, LIST_FLAG_REGEX))
 	{
-		if (node->regex)
-		{
-			pcre2_code_free(node->regex);
-		}
+		tintin_regex_free(node);
 	}
 
 	switch (type)
 	{
 		case LIST_CLASS:
-			clear_class(ses, node);
+			destroy_class(ses, node);
 
 			if (node->data)
 			{
@@ -419,17 +437,13 @@ void delete_node(struct session *ses, int type, struct listnode *node)
 	// dispose in memory update for one shot handling
 
 	insert_index_list(gtd->dispose_list, node, gtd->dispose_list->used);
+}
 
-	if (!HAS_BIT(ses->flags, SES_FLAG_CLOSED))
-	{
-		switch (type)
-		{
-			case LIST_CLASS:
-				check_all_events(ses, EVENT_FLAG_CLASS, 0, 1, "CLASS DESTROYED", node->arg1);
-				check_all_events(ses, EVENT_FLAG_CLASS, 1, 1, "CLASS DESTROYED %s", node->arg1, node->arg1);
-				break;
-		}
-	}
+void delete_regex_node(struct listnode *node)
+{
+	tintin_regex_free(node);
+
+	insert_index_list(gtd->dispose_list, node, gtd->dispose_list->used);
 }
 
 void delete_index_list(struct listroot *root, int index)
@@ -504,7 +518,7 @@ int search_index_list(struct listroot *root, char *text, char *priority)
 		case SORT_PRIORITY:
 			if (priority)
 			{
-				bsearch_priority_list(root, text, priority, 0);
+				return bsearch_priority_list(root, text, priority, 0);
 			}
 			break;
 	}
@@ -804,11 +818,35 @@ int bsearch_priority_list(struct listroot *root, char *text, char *priority, int
 
 int nsearch_list(struct listroot *root, char *text)
 {
+	struct listnode *node;
+	long long text_mask;
 	int i;
+
+	if (HAS_BIT(list_table[root->type].flags, LIST_FLAG_REGEX))
+	{
+//		text_mask = tintin_string_mask(root->ses, text);
+
+		for (i = 0 ; i < root->used ; i++)
+		{
+			if (!strcmp(text, root->list[i]->arg1))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	text_mask = string_mask(text);
 
 	for (i = 0 ; i < root->used ; i++)
 	{
-		if (!strcmp(text, root->list[i]->arg1))
+		node = root->list[i];
+
+		if (text_mask != node->mask)
+		{
+			continue;
+		}
+		if (!strcmp(text, node->arg1))
 		{
 			return i;
 		}
@@ -980,7 +1018,7 @@ int show_node_with_wild(struct session *ses, char *text, struct listroot *root)
 	return found;
 }
 
-int delete_node_with_wild(struct session *ses, int type, char *text)
+int delete_node_with_wild(struct session *ses, int type, char *text, char *command)
 {
 	struct listroot *root = ses->list[type];
 	struct listnode *node;
@@ -1009,7 +1047,7 @@ int delete_node_with_wild(struct session *ses, int type, char *text)
 	{
 		node = root->list[index];
 
-		show_message(ses, type, "#OK: {%s} IS NO LONGER %s %s.", node->arg1, (*list_table[type].name == 'A' || *list_table[type].name == 'E') ? "AN" : "A", list_table[type].name);
+		show_message(ses, type, "#OK: {%s} IS NO LONGER %s %s.", node->arg1, is_vowel(list_table[type].name) ? "AN" : "A", list_table[type].name);
 
 		delete_index_list(root, index);
 
@@ -1030,7 +1068,7 @@ int delete_node_with_wild(struct session *ses, int type, char *text)
 
 	if (found == 0)
 	{
-		show_message(ses, type, "#KILL: NO MATCHES FOUND FOR %s {%s}.", list_table[type].name, arg1);
+		show_message(ses, type, "#%s: NO MATCHES FOUND FOR %s {%s}.", command, list_table[type].name, arg1);
 
 		return FALSE;
 	}
@@ -1088,18 +1126,51 @@ DO_COMMAND(do_kill)
 		}
 		else
 		{
-			delete_node_with_wild(ses, index, arg);
+			delete_node_with_wild(ses, index, arg, "KILL");
 		}
 		break;
 	}
 
 	if (index == LIST_MAX)
 	{
-		show_error(ses, LIST_COMMAND, "#ERROR: #KILL {%s} {%s}: NO MATCH FOUND.", arg1, arg2);
+		show_error(ses, LIST_COMMAND, "#ERROR: #KILL {%s} {%s}: UNKNOWN LIST.", arg1, arg2);
 	}
 	return ses;
 }
 
+/*
+DO_COMMAND(do_un)
+{
+	int index;
+
+	arg = get_arg_in_braces(ses, arg, arg1, GET_ONE);
+	      get_arg_in_braces(ses, arg, arg2, GET_ALL);
+
+	if (*arg1 == 0)
+	{
+		show_error(ses, LIST_COMMAND, "#SYNTAX: #UN {LIST} {PATTERN}");
+
+		return ses;
+	}
+
+	for (index = 0 ; index < LIST_MAX ; index++)
+	{
+		if (!is_abbrev(arg1, list_table[index].name))
+		{
+			continue;
+		}
+
+		delete_node_with_wild(ses, index, arg, "UN");
+		break;
+	}
+
+	if (index == LIST_MAX)
+	{
+		show_error(ses, LIST_COMMAND, "#ERROR: #UN {%s} {%s}: NO MATCH FOUND.", arg1, arg2);
+	}
+	return ses;
+}
+*/
 
 DO_COMMAND(do_message)
 {
@@ -1569,12 +1640,18 @@ DO_COMMAND(do_info)
 				{
 					if (ses->mccp2)
 					{
-						tintin_printf2(ses, "#INFO MCCP2: TOTAL IN: %9u TOTAL OUT: %9u PERCENT: %3d", ses->mccp2->total_in, ses->mccp2->total_out, ses->mccp2->total_out ? 100 * ses->mccp2->total_in / ses->mccp2->total_out : 0);
+						tintin_printf2(ses, "#INFO MCCP2: TOTAL IN: %9u TOTAL OUT: %9u COMPRESSION: %3d%% MEMORY: %9u", ses->mccp2->total_in, ses->mccp2->total_out, ses->mccp2->total_out ? 100 - 100 * ses->mccp2->total_in / ses->mccp2->total_out : 0, 32768);
 					}
 					if (ses->mccp3)
 					{
-						tintin_printf2(ses, "#INFO MCCP3: TOTAL IN: %9u TOTAL OUT: %9u PERCENT: %3d", ses->mccp3->total_in, ses->mccp3->total_out, ses->mccp3->total_in ? 100 * ses->mccp3->total_out / ses->mccp3->total_in : 0);
+						tintin_printf2(ses, "#INFO MCCP3: TOTAL IN: %9u TOTAL OUT: %9u COMPRESSION: %3d%% MEMORY: %9u", ses->mccp3->total_in, ses->mccp3->total_out, ses->mccp3->total_in ? 100 - 100 * ses->mccp3->total_out / ses->mccp3->total_in : 0, 262144);
 					}
+#ifdef HAVE_ZSTD_H
+					if (ses->mccp4)
+					{
+						tintin_printf2(ses, "#INFO MCCP4: TOTAL IN: %9u TOTAL OUT: %9u COMPRESSION: %3d%% MEMORY: %9u", ses->mccp4_in, ses->mccp4_out, ses->mccp4_out ? 100 - 100 * ses->mccp4_in / ses->mccp4_out : 0, ZSTD_sizeof_DStream(ses->mccp4));
+					}
+#endif
 				}
 				else if (is_abbrev(arg1, "MEMORY"))
 				{
@@ -1778,24 +1855,26 @@ DO_COMMAND(do_info)
 					{
 						sprintf(name, "info[SYSTEM]");
 
-						set_nest_node_ses(ses, name, "{CLIENT_NAME}{%s}{CLIENT_VERSION}{%s}", CLIENT_NAME, CLIENT_VERSION);
+						set_nest_node_ses(ses, name, "{CLIENT_COPYRIGHT}{%s}{CLIENT_LICENSE}{%s}{CLIENT_NAME}{%s}{CLIENT_VERSION}{%s}", CLIENT_COPYRIGHT, CLIENT_LICENSE, CLIENT_NAME, CLIENT_VERSION);
 						add_nest_node_ses(ses, name, "{CWD}{%s}{EXEC}{%s}{HOME}{%s}{LANG}{%s}{OS}{%s}{PID}{%d}{TERM}{%s}{TINTIN}{%s}", cwd, gtd->system->exec, gtd->system->home, gtd->system->lang, gtd->system->os, getpid(), gtd->system->term, gtd->system->tt_dir);
-						add_nest_node_ses(ses, name, "{DETACH_FILE}{%s}{ATTACH_FILE}{%s}", gtd->detach_port > 0 ? gtd->detach_file : "", gtd->attach_sock > 0 ? gtd->attach_file : "");
+						add_nest_node_ses(ses, name, "{ATTACH_FILE}{%s}{DETACH_FILE}{%s}", gtd->attach_sock > 0 ? gtd->attach_file : "", gtd->detach_port > 0 ? gtd->detach_file : "");
 
 						show_message(ses, LIST_COMMAND, "#INFO: DATA WRITTEN TO {info[SYSTEM]}");
 					}
 					else
 					{
-						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_NAME    = %s", CLIENT_NAME);
-						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_VERSION = %s", CLIENT_VERSION);
-						tintin_printf2(ses, "#INFO SYSTEM: CWD            = %s", cwd);
-						tintin_printf2(ses, "#INFO SYSTEM: EXEC           = %s", gtd->system->exec);
-						tintin_printf2(ses, "#INFO SYSTEM: HOME           = %s", gtd->system->home);
-						tintin_printf2(ses, "#INFO SYSTEM: LANG           = %s", gtd->system->lang);
-						tintin_printf2(ses, "#INFO SYSTEM: OS             = %s", gtd->system->os);
-						tintin_printf2(ses, "#INFO SYSTEM: PID            = %d", getpid());
-						tintin_printf2(ses, "#INFO SYSTEM: TERM           = %s", gtd->system->term);
-						tintin_printf2(ses, "#INFO SYSTEM: TINTIN         = %s", gtd->system->tt_dir);
+						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_NAME      = %s", CLIENT_NAME);
+						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_VERSION   = %s", CLIENT_VERSION);
+						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_COPYRIGHT = %s", CLIENT_COPYRIGHT);
+						tintin_printf2(ses, "#INFO SYSTEM: CLIENT_LICENSE   = %s", CLIENT_LICENSE);
+						tintin_printf2(ses, "#INFO SYSTEM: CWD              = %s", cwd);
+						tintin_printf2(ses, "#INFO SYSTEM: EXEC             = %s", gtd->system->exec);
+						tintin_printf2(ses, "#INFO SYSTEM: HOME             = %s", gtd->system->home);
+						tintin_printf2(ses, "#INFO SYSTEM: LANG             = %s", gtd->system->lang);
+						tintin_printf2(ses, "#INFO SYSTEM: OS               = %s", gtd->system->os);
+						tintin_printf2(ses, "#INFO SYSTEM: PID              = %d", getpid());
+						tintin_printf2(ses, "#INFO SYSTEM: TERM             = %s", gtd->system->term);
+						tintin_printf2(ses, "#INFO SYSTEM: TINTIN           = %s", gtd->system->tt_dir);
 					}
 				}
 				break;

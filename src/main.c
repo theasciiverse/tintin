@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -28,6 +16,7 @@
 #include "tintin.h"
 
 #include <signal.h>
+#include <sys/resource.h>
 
 #ifdef HAVE_SYS_STAT_H
 #include <sys/stat.h>
@@ -138,6 +127,19 @@ void trap_handler(int signal)
 }
 
 
+void validate()
+{
+	int index;
+
+	for (index = 1 ; *command_table[index].name ; index++)
+	{
+		if (strcmp(command_table[index - 1].name, command_table[index].name) > 0)
+		{
+			print_stdout(0, 0, "\e[1;31validate: unsorted command table %s vs %s.", command_table[index - 1].name, command_table[index].name);
+		}
+	}
+}
+
 /****************************************************************************/
 /* main() - show title - setup signals - init lists - readcoms - mainloop() */
 /****************************************************************************/
@@ -145,9 +147,32 @@ void trap_handler(int signal)
 
 int main(int argc, char **argv)
 {
+	struct rlimit rl;
+	char *arg;
 	int c, i = 0, greeting = 0;
 
-	char arg[BUFFER_SIZE];
+	arg = malloc(BUFFER_SIZE);
+
+	if (getrlimit(RLIMIT_STACK, &rl) == 0)
+	{
+		if (rl.rlim_cur < RLIMIT_SIZE)
+		{
+			if (rl.rlim_max < RLIMIT_SIZE)
+			{
+				rl.rlim_cur = rl.rlim_max;
+			}
+			else
+			{
+				rl.rlim_cur = RLIMIT_SIZE;
+			}
+		}
+		if (setrlimit(RLIMIT_STACK, &rl) != 0)
+		{
+			perror("setrlimit: failed to increase stack size");
+		}
+	}
+
+	setvbuf(stdout, NULL, _IOFBF, 16 * 1024);
 
 	#ifdef SOCKS
 		SOCKSinit(argv[0]);
@@ -250,7 +275,7 @@ int main(int argc, char **argv)
 
 	if (argc > 1)
 	{
-		while ((c = getopt(argc, argv, "a: e: g G h l H M:: r: R:: s t: T v V")) != EOF)
+		while ((c = getopt(argc, argv, "a: e: g G h H l: M:: r: R:: s t: T v V")) != EOF)
 		{
 			switch (c)
 			{
@@ -292,9 +317,9 @@ int main(int argc, char **argv)
 					break;
 
 				case 'V':
-					printf("\nTinTin++ " CLIENT_VERSION "\n");
-					printf("\n(C) 2004-2019 Igor van den Hoven\n");
-					printf("\nLicense GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>.\n\n");
+					printf("\n" CLIENT_NAME " " CLIENT_VERSION "\n");
+					printf("\n" CLIENT_COPYRIGHT "\n");
+					printf("\n" CLIENT_LICENSE "\n\n");
 					exit(1);
 			}
 		}
@@ -347,6 +372,14 @@ int main(int argc, char **argv)
 					else if (!strcasecmp(optarg, "regex"))
 					{
 						gtd->ses = command(gtd->ses, do_test, "regex");
+					}
+					else if (!strcasecmp(optarg, "validate"))
+					{
+						gtd->ses = command(gtd->ses, do_test, "validate");
+
+						printf(CLIENT_NAME " " CLIENT_VERSION " Invalid: %s\n", atoi(gtd->ses->list[LIST_VARIABLE]->list[0]->arg2) ? gtd->ses->list[LIST_VARIABLE]->list[0]->arg2 : "zero");
+
+						quitmsg("");
 					}
 					else
 					{
@@ -453,6 +486,10 @@ int main(int argc, char **argv)
 
 	check_all_events(gts, EVENT_FLAG_SYSTEM, 0, 0, "PROGRAM START");
 
+	free(arg);
+
+	fflush(NULL);
+
 	mainloop();
 
 	return 0;
@@ -510,28 +547,20 @@ void init_tintin(int greeting)
 	gtd->time           = time(NULL);
 	gtd->utime          = utime();
 
+	gtd->match_data     = pcre2_match_data_create(101, NULL);
+	gtd->jit_stack      = pcre2_jit_stack_create(16 * 1024, 1024 * 1024, NULL);
+	gtd->match_context  = pcre2_match_context_create(NULL);
+
+	pcre2_jit_stack_assign(gtd->match_context, NULL, gtd->jit_stack);
+
 	for (index = 0 ; index < 100 ; index++)
 	{
 		gtd->vars[index] = strdup("");
 		gtd->cmds[index] = strdup("");
 	}
 
-	for (index = 1 ; index ; index++)
-	{
-		if (*event_table[index].name == 0)
-		{
-			break;
-		}
-
-		if (strcmp(event_table[index - 1].name, event_table[index].name) > 0)
-		{
-			print_stdout(0, 0, "\e[1;31minit_tintin() unsorted event table %s vs %s.", event_table[index - 1].name, event_table[index].name);
-
-			break;
-		}
-	}
-
 	init_commands();
+	init_events();
 
 	gtd->screen = calloc(1, sizeof(struct screen_data));
 
@@ -691,6 +720,7 @@ void init_tintin(int greeting)
 			}
 		}
 	}
+
 	pop_call();
 	return;
 }
@@ -703,7 +733,7 @@ void quitmsg(char *message)
 
 	if (crashed++)
 	{
-		print_stdout(0, 0, "quitmsg(crashed)\n");
+		puts_stdout(0, 0, "quitmsg(crashed)", FALSE);
 
 		fflush(NULL);
 
@@ -741,7 +771,7 @@ void quitmsg(char *message)
 		{
 			print_stdout(0, 0, "\n\e[0m%s", message);
 		}
-		print_stdout(0, 0, "\nGoodbye from TinTin++\n\n");
+		puts_stdout(0, 0, "\nGoodbye from TinTin++\n\n", TRUE);
 	}
 	fflush(stdout);
 
@@ -797,7 +827,7 @@ void syserr_signal(int signal, char *msg)
 
 	if (crashed++)
 	{
-		print_stdout(0, 0, "syserr_signal(crashed)\n");
+		puts_stdout(0, 0, "syserr_signal(crashed)", FALSE);
 
 		fflush(NULL);
 
@@ -814,10 +844,14 @@ void syserr_signal(int signal, char *msg)
 
 	sprintf(buf, "\e[1;31mFATAL SIGNAL FROM (%s): %s\e[0m\n", msg, strsignal(signal));
 
-	print_stdout(0, 0, "%s", buf);
+	puts_stdout(0, 0, buf, TRUE);
 
 	fflush(NULL);
 
+	if (HAS_BIT(gtd->flags, TINTIN_FLAG_FILEUPDATE))
+	{
+		update_files();
+	}
 	abort();
 }
 
@@ -828,7 +862,7 @@ void syserr_fatal(int signal, char *msg)
 
 	if (crashed++)
 	{
-		print_stdout(0, 0, "\e[1;36msyserr_fatal(crashed) \e[0m\n");
+		puts_stdout(0, 0, "\e[1;36msyserr_fatal(crashed) \e[0m", FALSE);
 
 		fflush(NULL);
 
@@ -839,7 +873,7 @@ void syserr_fatal(int signal, char *msg)
 	{
 		crashed--;
 
-		check_all_events(gts, SUB_SEC|EVENT_FLAG_SYSTEM, 0, 0, "SIGHUB");
+		check_all_events(gts, SUB_SEC|EVENT_FLAG_SYSTEM, 0, 0, "SIGHUP");
 
 		crashed++;
 	}
@@ -864,7 +898,7 @@ void syserr_fatal(int signal, char *msg)
 
 	reset_screen(gts);
 
-	print_stdout(0, 0, "\e[?1049l\e[r");
+	puts_stdout(0, 0, "\e[?1049l\e[r", TRUE);
 
 	dump_stack();
 
@@ -875,5 +909,9 @@ void syserr_fatal(int signal, char *msg)
 
 	fflush(NULL);
 
+	if (HAS_BIT(gtd->flags, TINTIN_FLAG_FILEUPDATE))
+	{
+		update_files();
+	}
 	abort();
 }

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -788,7 +777,13 @@ int check_key(char *input, int len)
 						}
 						else
 						{
-							telnet_printf(gtd->ses, -1, "%.*s", len + 1, gtd->macro_buf);
+							gtd->macro_buf[len+1] = 0;
+
+							if (HAS_BIT(gtd->ses->list[LIST_COMMAND]->flags, LIST_FLAG_INFO))
+							{
+								show_info(gtd->ses, LIST_COMMAND, "#INFO COMMAND: OSC (%s)", str_convert_meta(gtd->macro_buf, TRUE));
+							}
+							telnet_printf(gtd->ses, -1, "%s", gtd->macro_buf);
 						}
 						gtd->macro_buf[0] = 0;
 						pop_call();
@@ -1100,7 +1095,7 @@ void input_printf(char *format, ...)
 	}
 	else
 	{
-		print_stdout(0, 0, "%s", buf);
+		puts_stdout(0, 0, buf, TRUE);
 
 		free(buf);
 	}

@@ -1,27 +1,16 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
 *                (T)he K(I)cki(N) (T)ickin D(I)kumud Clie(N)t                 *
 *                                                                             *
 *                         coded by Peter Unold 1992                           *
+*                    recoded by Igor van den Hoven 2007                       *
 ******************************************************************************/
 
 
@@ -30,10 +19,15 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <netdb.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+
+#if !defined(TCP_KEEPIDLE) && defined(TCP_KEEPALIVE)
+#define TCP_KEEPIDLE TCP_KEEPALIVE
+#endif
 
 /*
 	IPv6 compatible connect code.
@@ -153,6 +147,12 @@ int connect_mud(struct session *ses, char *host, char *port)
 	if (setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, &optval, sizeof(optval)) < 0)
 	{
 		syserr_printf(ses, "connect_mud: setsockopt:");
+	}
+	else
+	{
+		optval = 300; setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE,  &optval, sizeof(optval));
+		optval = 10;  setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL, &optval, sizeof(optval));
+		optval = 5;   setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT,   &optval, sizeof(optval));
 	}
 
 	if (gts->connect_retry == 0)
@@ -409,41 +409,16 @@ int read_buffer_mud(struct session *ses)
 	return TRUE;
 }
 
-int detect_prompt(struct session *ses, char *original)
-{
-	char strip[BUFFER_SIZE];
-	struct listroot *root = ses->list[LIST_PROMPT];
-	struct listnode *node;
-
-	if (HAS_BIT(ses->charset, CHARSET_FLAG_ALL_TOUTF8))
-	{
-		all_to_utf8(ses, original, strip);
-
-		strcpy(original, strip);
-	}
-
-	strip_vt102_codes(original, strip);
-
-	for (root->update = 0 ; root->update < root->used ; root->update++)
-	{
-		node = root->list[root->update];
-
-		if (check_one_regexp(ses, node, strip, original, 0))
-		{
-			return TRUE;
-		}
-	}
-	return FALSE;
-}
-
 void readmud(struct session *ses)
 {
 	char *line, *next_line/*, *strip*/;
-	char linebuf[STRING_SIZE];
+	char *linebuf;
 	int len;
 	struct session *cts;
 
 	push_call("readmud(%p)", ses);
+
+	linebuf = str_alloc_stack(STRING_SIZE);
 
 	line = gtd->mud_output_buf;
 
@@ -616,7 +591,11 @@ void process_more_output(struct session *ses, char *append, int prompt)
 	str_cpy(&ses->more_output, "");
 	ses->check_output = 0;
 
+	gtd->mud_output_line = line;
+
 	process_one_line(ses, line, prompt);
+
+	gtd->mud_output_line = gtd->mud_output_buf + gtd->mud_output_len;
 
 	if (readmud == 0)
 	{
@@ -637,24 +616,28 @@ void process_one_line(struct session *ses, char *linebuf, int prompt)
 	push_call("process_one_line(%p,%p,%d)",ses,linebuf,prompt);
 
 	raw_len = strlen(linebuf);
-	str_len = strip_vt102_codes(linebuf, temp);
 
-	check_all_events(ses, SUB_SEC|EVENT_FLAG_OUTPUT, 0, 2, "RECEIVED LINE", linebuf, temp);
-
-	if (check_all_events(ses, SUB_SEC|EVENT_FLAG_CATCH, 0, 2, "CATCH RECEIVED LINE", linebuf, temp))
+	if (prompt || HAS_BIT(gtd->event_flags, EVENT_FLAG_OUTPUT|EVENT_FLAG_CATCH))
 	{
-		pop_call();
-		return;
-	}
+		str_len = strip_vt102_codes(linebuf, temp);
 
-	if (str_len && prompt)
-	{
-		check_all_events(ses, SUB_SEC|EVENT_FLAG_OUTPUT, 0, 4, "RECEIVED PROMPT", linebuf, temp, ntos(raw_len), ntos(str_len));
+		check_all_events(ses, SUB_SEC|EVENT_FLAG_OUTPUT, 0, 2, "RECEIVED LINE", linebuf, temp);
 
-		if (check_all_events(ses, SUB_SEC|EVENT_FLAG_CATCH, 0, 4, "CATCH RECEIVED PROMPT", linebuf, temp, ntos(raw_len), ntos(str_len)))
+		if (check_all_events(ses, SUB_SEC|EVENT_FLAG_CATCH, 0, 2, "CATCH RECEIVED LINE", linebuf, temp))
 		{
 			pop_call();
 			return;
+		}
+
+		if (str_len && prompt)
+		{
+			check_all_events(ses, SUB_SEC|EVENT_FLAG_OUTPUT, 0, 4, "RECEIVED PROMPT", linebuf, temp, ntos(raw_len), ntos(str_len));
+
+			if (check_all_events(ses, SUB_SEC|EVENT_FLAG_CATCH, 0, 4, "CATCH RECEIVED PROMPT", linebuf, temp, ntos(raw_len), ntos(str_len)))
+			{
+				pop_call();
+				return;
+			}
 		}
 	}
 
@@ -679,7 +662,7 @@ void process_one_line(struct session *ses, char *linebuf, int prompt)
 
 		strip_non_vt102_codes(linebuf, temp);
 
-		print_stdout(0, 0, "%s", temp);
+		puts_stdout(0, 0, temp, TRUE);
 
 		strip_vt102_codes(linebuf, temp);
 

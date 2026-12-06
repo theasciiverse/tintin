@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 #include "tintin.h"
@@ -61,16 +49,19 @@ DO_COMMAND(do_action)
 
 DO_COMMAND(do_unaction)
 {
-	delete_node_with_wild(ses, LIST_ACTION, arg);
+	delete_node_with_wild(ses, LIST_ACTION, arg, "UNACTION");
 
 	return ses;
 }
 
 
-void check_all_actions(struct session *ses, char *original, char *line, char *buf)
+void check_all_actions(struct session *ses, struct ttre_data ttre, char *original, char *stripped)
 {
 	struct listroot *root = ses->list[LIST_ACTION];
 	struct listnode *node;
+	char *buf;
+
+	buf = str_alloc_stack(0);
 
 	for (root->update = 0 ; root->update < root->used ; root->update++)
 	{
@@ -81,7 +72,7 @@ void check_all_actions(struct session *ses, char *original, char *line, char *bu
 			continue;
 		}
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, stripped, original, 0, REGEX_FLAG_ARG))
 		{
 			show_debug(ses, LIST_ACTION, node, COLOR_DEBUG "#DEBUG ACTION " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "}", node->arg1);
 
@@ -99,7 +90,7 @@ void check_all_actions(struct session *ses, char *original, char *line, char *bu
 	}
 }
 
-void check_all_actions_multi(struct session *ses, char *original, char *stripped, char *buf)
+void check_all_actions_multi(struct session *ses, struct ttre_data ttre, char *original, char *stripped, char *buf)
 {
 	struct listroot *root = ses->list[LIST_ACTION];
 	struct listnode *node;
@@ -119,7 +110,7 @@ void check_all_actions_multi(struct session *ses, char *original, char *stripped
 
 		while (pto && pts)
 		{
-			if (!check_one_regexp(ses, node, pts, pto, 0))
+			if (!check_one_regex(ses, node, ttre, pts, pto, 0, REGEX_FLAG_ARG))
 			{
 				break;
 			}
@@ -190,6 +181,11 @@ DO_COMMAND(do_alias)
 	}
 	else
 	{
+		if (*arg3 && (atof(arg3) < 1 || atof(arg3) >= 10))
+		{
+			show_error(ses, LIST_ALIAS, "#WARNING: #ALIAS {%s} {..} {%s} SHOULD HAVE A PRIORITY BETWEEN 1.000 and 9.999.", arg1, arg3);
+		}
+
 		update_node_list(ses->list[LIST_ALIAS], arg1, arg2, arg3, "");
 
 		show_message(ses, LIST_ALIAS, "#ALIAS {%s} NOW TRIGGERS {%s} @ {%s}.", arg1, arg2, arg3);
@@ -200,7 +196,7 @@ DO_COMMAND(do_alias)
 
 DO_COMMAND(do_unalias)
 {
-	delete_node_with_wild(ses, LIST_ALIAS, arg);
+	delete_node_with_wild(ses, LIST_ALIAS, arg, "UNALIAS");
 
 	return ses;
 }
@@ -209,12 +205,18 @@ struct listnode *check_all_aliases(struct session *ses, char *input)
 {
 	struct listnode *node;
 	struct listroot *root;
+	struct ttre_data ttre;
 	char *buf, *line, *arg;
-	int i;
+	int i, arglen;
 
 	root = ses->list[LIST_ALIAS];
 
-	if (gtd->level->ignore || HAS_BIT(root->flags, LIST_FLAG_IGNORE))
+	if (root->used == 0)
+	{
+		return FALSE;
+	}
+
+	if (IS_IGNORED(LIST_ALIAS) || HAS_BIT(root->flags, LIST_FLAG_IGNORE))
 	{
 		return FALSE;
 	}
@@ -230,27 +232,29 @@ struct listnode *check_all_aliases(struct session *ses, char *input)
 
 	substitute(ses, input, line, SUB_VAR|SUB_FUN);
 
+	init_mask(&ttre, line, NULL);
+
 	for (root->update = 0 ; root->update < root->used ; root->update++)
 	{
 		node = root->list[root->update];
 
-		if (check_one_regexp(ses, node, line, line, PCRE2_ANCHORED))
+		if (check_one_regex(ses, node, ttre, line, line, PCRE2_ANCHORED, REGEX_FLAG_ARG))
 		{
-			i = strlen(node->arg1);
+			arglen = strlen(node->arg1);
 
-			if (!strncmp(node->arg1, line, i))
+			if (!strncmp(node->arg1, line, arglen))
 			{
-				if (line[i])
+				if (line[arglen])
 				{
-					if (line[i] != ' ')
+					if (line[arglen] != ' ')
 					{
 						continue;
 					}
-					arg = &line[i + 1];
+					arg = &line[arglen + 1];
 				}
 				else
 				{
-					arg = &line[i];
+					arg = &line[arglen];
 				}
 
 				RESTRING(gtd->vars[0], arg)
@@ -272,19 +276,30 @@ struct listnode *check_all_aliases(struct session *ses, char *input)
 
 					RESTRING(gtd->vars[i], buf);
 				}
-			}
+				arglen = substitute(ses, node->arg2, buf, SUB_ARG);
 
-			substitute(ses, node->arg2, buf, SUB_ARG);
+				if (*gtd->vars[0] && !strcmp(node->arg2, buf))
+				{
+//					static time_t warning;
 
-			if (!strncmp(node->arg1, line, strlen(node->arg1)) && !strcmp(node->arg2, buf) && *gtd->vars[0])
-			{
-				show_error(ses, LIST_ACTION, "#WARNING: #ALIAS {%s} CONTAINS NO %%0-%%99 BUT IS CALLED WITH ARGUMENT {%s}.", node->arg1, gtd->vars[0]);
+					if (buf[arglen - 1] == ';') // && warning < gtd->time)
+					{
+						show_error(ses, LIST_ACTION, "#WARNING: #ALIAS {%s} CONTAINS NO %%0-%%99, ENDS WITH ';', AND IS CALLED WITH ARGUMENT {%s}.", node->arg1, gtd->vars[0]);
 
-				sprintf(input, "%s %s", buf, gtd->vars[0]);
+//						warning = gtd->time + 3600;
+					}
+					sprintf(input, "%s %s", buf, gtd->vars[0]);
+				}
+				else
+				{
+					strcpy(input, buf);
+				}
 			}
 			else
 			{
-				sprintf(input, "%s", buf);
+				substitute(ses, node->arg2, buf, SUB_ARG);
+
+				strcpy(input, buf);
 			}
 
 			show_debug(ses, LIST_ALIAS, node, COLOR_DEBUG "#DEBUG ALIAS " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "} {" COLOR_STRING "%s" COLOR_BRACE "}", node->arg1, gtd->vars[0]);
@@ -334,6 +349,11 @@ DO_COMMAND(do_button)
 		SET_BIT(gtd->event_flags, EVENT_FLAG_MOUSE);
 		SET_BIT(ses->event_flags, EVENT_FLAG_MOUSE);
 
+		if (*arg3 && (atof(arg3) < 1 || atof(arg3) >= 10))
+		{
+			show_error(ses, LIST_BUTTON, "#WARNING: #BUTTON {%s} {..} {%s} SHOULD HAVE A PRIORITY BETWEEN 1.000 and 9.999.", arg1, arg3);
+		}
+
 		node = update_node_list(ses->list[LIST_BUTTON], arg1, arg2, arg3, "");
 
 		show_message(ses, LIST_BUTTON, "#OK: BUTTON {%s} NOW TRIGGERS {%s} @ {%s}.", arg1, arg2, arg3);
@@ -378,7 +398,7 @@ DO_COMMAND(do_button)
 
 DO_COMMAND(do_unbutton)
 {
-	delete_node_with_wild(ses, LIST_BUTTON, arg);
+	delete_node_with_wild(ses, LIST_BUTTON, arg, "UNBUTTON");
 
 	return ses;
 }
@@ -497,6 +517,10 @@ DO_COMMAND(do_delay)
 		{
 			struct listnode *node;
 
+			if (is_number(arg1))
+			{
+				show_error(ses, LIST_DELAY, "#WARNING: #DELAY {%s}. A NAMED DELAY SHOULD NOT HAVE A NUMERIC NAME.", arg1);
+			}
 			get_number_string(ses, arg3, time);
 
 			sprintf(arg3, "%lld", gtd->utime);
@@ -517,11 +541,11 @@ DO_COMMAND(do_undelay)
 
 	if (is_alpha(*arg1))
 	{
-		delete_node_with_wild(ses, LIST_TICKER, arg);
+		delete_node_with_wild(ses, LIST_TICKER, arg, "UNDELAY");
 	}
 	else
 	{
-		delete_node_with_wild(ses, LIST_DELAY, arg);
+		delete_node_with_wild(ses, LIST_DELAY, arg, "UNDELAY");
 	}
 
 	return ses;
@@ -566,7 +590,7 @@ DO_COMMAND(do_function)
 
 DO_COMMAND(do_unfunction)
 {
-	delete_node_with_wild(ses, LIST_FUNCTION, arg);
+	delete_node_with_wild(ses, LIST_FUNCTION, arg, "UNFUNCTION");
 
 	return ses;
 }
@@ -600,12 +624,12 @@ DO_COMMAND(do_gag)
 
 DO_COMMAND(do_ungag)
 {
-	delete_node_with_wild(ses, LIST_GAG, arg);
+	delete_node_with_wild(ses, LIST_GAG, arg, "UNGAG");
 
 	return ses;
 }
 
-void check_all_gags(struct session *ses, char *original, char *line)
+void check_all_gags(struct session *ses, struct ttre_data ttre, char *original, char *line)
 {
 	struct listroot *root = ses->list[LIST_GAG];
 	struct listnode *node;
@@ -614,7 +638,7 @@ void check_all_gags(struct session *ses, char *original, char *line)
 	{
 		node = root->list[root->update];
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, line, original, 0, REGEX_FLAG_NONE))
 		{
 //			show_debug(ses, LIST_GAG, node, "#DEBUG GAG {%s}", node->arg1);
 
@@ -677,12 +701,12 @@ DO_COMMAND(do_highlight)
 
 DO_COMMAND(do_unhighlight)
 {
-	delete_node_with_wild(ses, LIST_HIGHLIGHT, arg);
+	delete_node_with_wild(ses, LIST_HIGHLIGHT, arg, "UNHIGHLIGHT");
 
 	return ses;
 }
 
-void check_all_highlights(struct session *ses, char *original, char *line)
+void check_all_highlights(struct session *ses, struct ttre_data ttre, char *original, char *line)
 {
 	struct listroot *root = ses->list[LIST_HIGHLIGHT];
 	struct listnode *node;
@@ -701,7 +725,7 @@ void check_all_highlights(struct session *ses, char *original, char *line)
 	{
 		node = root->list[root->update];
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, line, original, 0, REGEX_FLAG_ARG))
 		{
 			get_color_names(ses, node->arg2, color);
 
@@ -744,7 +768,7 @@ void check_all_highlights(struct session *ses, char *original, char *line)
 
 				show_debug(ses, LIST_HIGHLIGHT, node, COLOR_DEBUG "#DEBUG HIGHLIGHT " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "}", node->arg1);
 			}
-			while (check_one_regexp(ses, node, ptl, pto, 0));
+			while (check_one_regex(ses, node, (struct ttre_data){0}, ptl, pto, 0, REGEX_FLAG_ARG));
 
 			if (node->shots && --node->shots == 0)
 			{
@@ -797,7 +821,7 @@ DO_COMMAND(do_macro)
 
 DO_COMMAND(do_unmacro)
 {
-	delete_node_with_wild(ses, LIST_MACRO, arg);
+	delete_node_with_wild(ses, LIST_MACRO, arg, "UNMACRO");
 
 	return ses;
 }
@@ -846,13 +870,13 @@ DO_COMMAND(do_prompt)
 
 DO_COMMAND(do_unprompt)
 {
-	delete_node_with_wild(ses, LIST_PROMPT, arg);
+	delete_node_with_wild(ses, LIST_PROMPT, arg, "UNPROMPT");
 
 	return ses;
 }
 
 
-int check_all_prompts(struct session *ses, char *original, char *line)
+int check_all_prompts(struct session *ses, struct ttre_data ttre, char *original, char *line)
 {
 	struct listroot *root = ses->list[LIST_PROMPT];
 	struct listnode *node;
@@ -866,7 +890,7 @@ int check_all_prompts(struct session *ses, char *original, char *line)
 	{
 		node = root->list[root->update];
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, line, original, 0, REGEX_FLAG_ARG))
 		{
 			if (*node->arg2)
 			{
@@ -937,12 +961,12 @@ DO_COMMAND(do_substitute)
 
 DO_COMMAND(do_unsubstitute)
 {
-	delete_node_with_wild(ses, LIST_SUBSTITUTE, arg);
+	delete_node_with_wild(ses, LIST_SUBSTITUTE, arg, "UNSUBSTITUTE");
 
 	return ses;
 }
 
-void check_all_substitutions(struct session *ses, char *original, char *line)
+void check_all_substitutions(struct session *ses, struct ttre_data ttre, char *original, char *line)
 {
 	char *match, *subst, *result, *temp, *ptl, *ptm, *pto, *ptr;
 	struct listroot *root = ses->list[LIST_SUBSTITUTE];
@@ -965,7 +989,7 @@ void check_all_substitutions(struct session *ses, char *original, char *line)
 			continue;
 		}
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, line, original, 0, REGEX_FLAG_ARG))
 		{
 			pto = original;
 			ptl = line;
@@ -1016,7 +1040,7 @@ void check_all_substitutions(struct session *ses, char *original, char *line)
 					break;
 				}
 			}
-			while (*pto && check_one_regexp(ses, node, ptl, pto, PCRE2_NOTBOL));
+			while (*pto && check_one_regex(ses, node, (struct ttre_data){0}, ptl, pto, PCRE2_NOTBOL, REGEX_FLAG_ARG));
 
 			if (node->shots && --node->shots == 0)
 			{
@@ -1033,7 +1057,7 @@ void check_all_substitutions(struct session *ses, char *original, char *line)
 	return;
 }
 
-void check_all_substitutions_multi(struct session *ses, char *original, char *line)
+void check_all_substitutions_multi(struct session *ses, struct ttre_data ttre, char *original, char *line)
 {
 	char *match, *subst, *result, *temp, *ptl, *ptm, *pto, *ptr;
 	struct listroot *root = ses->list[LIST_SUBSTITUTE];
@@ -1056,7 +1080,7 @@ void check_all_substitutions_multi(struct session *ses, char *original, char *li
 			continue;
 		}
 
-		if (check_one_regexp(ses, node, line, original, 0))
+		if (check_one_regex(ses, node, ttre, line, original, 0, REGEX_FLAG_ARG))
 		{
 			pto = original;
 			ptl = line;
@@ -1107,7 +1131,7 @@ void check_all_substitutions_multi(struct session *ses, char *original, char *li
 					break;
 				}
 			}
-			while (*pto && check_one_regexp(ses, node, ptl, pto, PCRE2_NOTBOL));
+			while (*pto && check_one_regex(ses, node, (struct ttre_data){0}, ptl, pto, PCRE2_NOTBOL, REGEX_FLAG_ARG));
 
 			if (node->shots && --node->shots == 0)
 			{
@@ -1152,7 +1176,7 @@ DO_COMMAND(do_tab)
 
 DO_COMMAND(do_untab)
 {
-	delete_node_with_wild(ses, LIST_TAB, arg);
+	delete_node_with_wild(ses, LIST_TAB, arg, "UNTAB");
 
 	return ses;
 }
@@ -1212,7 +1236,7 @@ DO_COMMAND(do_tick)
 
 DO_COMMAND(do_untick)
 {
-	delete_node_with_wild(ses, LIST_TICKER, arg);
+	delete_node_with_wild(ses, LIST_TICKER, arg, "UNTICK");
 
 	return ses;
 }

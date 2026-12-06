@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -51,6 +39,7 @@ extern DO_ARRAY(array_simplify);
 extern DO_ARRAY(array_size);
 extern DO_ARRAY(array_sort);
 extern DO_ARRAY(array_swap);
+extern DO_ARRAY(array_tabulate);
 extern DO_ARRAY(array_tokenize);
 
 typedef struct session *ARRAY(struct session *ses, struct listnode *list, char *arg, char *var, char *arg1, char *arg2);
@@ -90,6 +79,7 @@ struct array_type array_table[] =
 	{     "SORT",             array_sort,        "Sort a list table alphabetically"        },
 	{     "SRT",              array_sort,        NULL                                      },
 	{     "SWAP",             array_swap,        "Swap two list items"                     },
+	{     "TABULATE",         array_tabulate,    "Turn a list into a table"                },
 	{     "TOKENIZE",         array_tokenize,    "Create a list with given characters"     },
 	{     "",                 NULL,              ""                                        }
 };
@@ -188,6 +178,11 @@ DO_ARRAY(array_add)
 		list->root = init_list(ses, LIST_VARIABLE, LIST_SIZE);
 	}
 
+	if (*arg == 0)
+	{
+		return ses;
+	}
+
 	if (list->root->used)
 	{
 		int numerate = atoi(list->root->list[0]->arg1) == 1 && atoi(list->root->list[list->root->used - 1]->arg1) == list->root->used;
@@ -219,7 +214,7 @@ DO_ARRAY(array_add)
 		{
 			str = get_arg_in_braces(ses, str, arg2, GET_ALL);
 
-			set_nest_node(list->root, ntos(index++), "%s", arg2);
+			set_nest_node(list->root, ntos(index++), arg2);
 
 			if (*str == COMMAND_SEPARATOR)
 			{
@@ -243,7 +238,6 @@ DO_ARRAY(array_clear)
 
 		list->root = NULL;
 	}
-
 	set_nest_node_ses(ses, var, "");
 
 	return ses;
@@ -351,7 +345,7 @@ DO_ARRAY(array_create)
 		{
 			str = get_arg_in_braces(ses, str, arg2, GET_ALL);
 
-			set_nest_node(list->root, ntos(index++), "%s", arg2);
+			set_nest_node(list->root, ntos(index++), arg2);
 
 			if (*str == COMMAND_SEPARATOR)
 			{
@@ -461,13 +455,13 @@ DO_ARRAY(array_explode)
 		{
 			if (*arg)
 			{
-				set_nest_node(list->root, ntos(index++), "%s", arg);
+				set_nest_node(list->root, ntos(index++), arg);
 			}
 			break;
 		}
 		*str = 0;
 
-		set_nest_node(list->root, ntos(index++), "%s", arg);
+		set_nest_node(list->root, ntos(index++), arg);
 
 		arg = str + strlen(arg1);
 	}
@@ -681,7 +675,7 @@ DO_ARRAY(array_insert)
 		str_cpy_printf(&list->root->list[cnt]->arg1, "%d", cnt + 2);
 	}
 
-	set_nest_node(list->root, ntos(index + 1), "%s", arg2);
+	set_nest_node(list->root, ntos(index + 1), arg2);
 
 	return ses;
 }
@@ -888,7 +882,7 @@ DO_ARRAY(array_set)
 
 			return ses;
 		}
-		set_nest_node(list->root, list->root->list[index]->arg1, "%s", arg2);
+		set_nest_node(list->root, list->root->list[index]->arg1, arg2);
 
 		return ses;
 	}
@@ -971,6 +965,51 @@ DO_ARRAY(array_swap)
 	return ses;
 }
 
+DO_ARRAY(array_tabulate)
+{
+	int index;
+
+	if (list->root == NULL)
+	{
+		show_error(ses, LIST_VARIABLE, "#LIST {%s} TABULATE: VARIABLE IS NOT A TABLE.", var);
+
+		return ses;
+	}
+
+	if (list->root->list[0]->root == NULL)
+	{
+		*arg = 0;
+
+		array_order(ses, list, arg, var, arg1, arg2);
+
+		for (index = 0 ; index < list->root->used ; index++)
+		{
+			str_cpy(&list->root->list[index]->arg1, list->root->list[index]->arg2);
+		}
+
+		return ses;
+	}
+
+	if (list->root->used)
+	{
+		array_indexate(ses, list, arg, var, arg1, arg2);
+
+		if (list->root->list[0]->root && *list->root->list[0]->arg2 == 0)
+		{
+			show_error(ses, LIST_COMMAND, "#ERROR: #LIST {%s} TABULATE: LIST IS NOT INDEXED.", var);
+
+			return ses;
+		}
+		quadsort(list->root->list, list->root->used, sizeof(size_t), cmp_list_num);
+
+		for (index = 0 ; index < list->root->used ; index++)
+		{
+			str_cpy(&list->root->list[index]->arg1, list->root->list[index]->arg2);
+		}
+	}
+	return ses;
+}
+
 DO_ARRAY(array_tokenize)
 {
 	char *buf;
@@ -1022,7 +1061,7 @@ DO_ARRAY(array_tokenize)
 				i += sprintf(arg2, "%c", arg1[i]);
 			}
 
-			set_nest_node(list->root, ntos(index++), "%s", arg2);
+			set_nest_node(list->root, ntos(index++), arg2);
 		}
 
 		if (*arg == COMMAND_SEPARATOR)

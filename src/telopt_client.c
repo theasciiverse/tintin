@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -56,7 +45,7 @@ extern  int  client_recv_will_mccp2(struct session *ses, int cplen, unsigned cha
 extern  int  client_send_dont_mccp2(struct session *ses, int cplen, unsigned char *cpsrc);
 extern  int  client_init_mccp2(struct session *ses, int cplen, unsigned char *cpsrc);
 extern  int  client_recv_will_mccp3(struct session *ses, int cplen, unsigned char *cpsrc);
-extern  int  client_recv_dont_mccp3(struct session *ses, int cplen, unsigned char *cpsrc);
+extern  int  client_recv_dont_mccp3(struct session *ses, int cplen, unsigned char *cpsrc); // obsolete
 extern  int  client_recv_wont_mccp3(struct session *ses, int cplen, unsigned char *cpsrc);
 
 extern  int  client_init_mccp3(struct session *ses);
@@ -81,7 +70,7 @@ struct iac_type iac_client_table [] =
 	{   3,  (unsigned char []) {IAC, WILL, TELOPT_MCCP2},                     &client_recv_will_mccp2         },
 	{   3,  (unsigned char []) {IAC, WILL, TELOPT_MCCP3},                     &client_recv_will_mccp3         },
 	{   3,  (unsigned char []) {IAC, DONT, TELOPT_MCCP3},                     &client_recv_dont_mccp3         },
-	{   3,  (unsigned char []) {IAC, WONT, TELOPT_MCCP3},                     &client_recv_wont_mccp3         },
+	{   3,  (unsigned char []) {IAC, WILL, TELOPT_MCCP4},                     &client_recv_will_mccp4         },
 	{   3,  (unsigned char []) {IAC, WILL, TELOPT_MSSP},                      &client_recv_will_mssp          },
 	{   3,  (unsigned char []) {IAC, SB,   TELOPT_MSSP},                      &client_recv_sb_mssp            },
 	{   3,  (unsigned char []) {IAC, SB,   TELOPT_MSDP},                      &client_recv_sb_msdp            },
@@ -94,6 +83,7 @@ struct iac_type iac_client_table [] =
 	{   3,  (unsigned char []) {IAC, SB,   TELOPT_ZMP},                       &client_recv_sb_zmp             },
 	{   5,  (unsigned char []) {IAC, SB,   TELOPT_MCCP1, IAC, SE},            &client_init_mccp2              },
 	{   5,  (unsigned char []) {IAC, SB,   TELOPT_MCCP2, IAC, SE},            &client_init_mccp2              },
+	{  10,  (unsigned char []) {IAC, SB,   TELOPT_MCCP4, MCCP4_BEGIN_ENCODING, 'z', 's', 't', 'd', IAC, SE}, &client_init_mccp4 },
 	{   2,  (unsigned char []) {IAC, EOR},                                    &client_mark_prompt             },
 	{   2,  (unsigned char []) {IAC, GA},                                     &client_mark_prompt             },
 	{   0,  NULL,                                                             NULL                            }
@@ -211,6 +201,61 @@ int client_translate_telopts(struct session *ses, unsigned char *src, int cplen)
 				break;
 		}
 	}
+#ifdef HAVE_ZSTD_H
+	else if (ses->mccp4)
+        {
+		ZSTD_inBuffer input = { src, (size_t)cplen, 0 };
+		ZSTD_outBuffer output = { gtd->mccp_buf, (size_t)gtd->mccp_len, 0 };
+		size_t retval;
+
+		decompress:
+
+		retval = ZSTD_decompressStream(ses->mccp4, &output, &input);
+
+		if (ZSTD_isError(retval))
+		{
+			tintin_puts2(ses, "");
+			tintin_printf2(ses, "#COMPRESSION ERROR, ZSTD: %s, DISABLING MCCP4.", ZSTD_getErrorName(retval));
+			client_send_dont_mccp4(ses, 0, NULL);
+			ZSTD_freeDStream(ses->mccp4);
+			ses->mccp4 = NULL;
+			cpsrc = src;
+			cplen = 0;
+		}
+		else if (output.pos == output.size)
+		{
+			gtd->mccp_len *= 2;
+			gtd->mccp_buf = (unsigned char *) realloc(gtd->mccp_buf, gtd->mccp_len);
+
+			output.dst = gtd->mccp_buf;
+			output.size = gtd->mccp_len;
+
+			goto decompress;
+		}
+		else if (retval == 0) // Z_STREAM_END equivalent
+		{
+			client_telopt_debug(ses, "#COMPRESSION END, DISABLING MCCP4.");
+
+			cnt = output.pos;
+
+			cpsrc = src + input.pos;
+			cplen = cplen - input.pos;
+
+			ZSTD_freeDStream(ses->mccp4);
+			ses->mccp4 = NULL;
+
+			client_translate_telopts(ses, gtd->mccp_buf, cnt);
+		}
+		else // Z_OK equivalent
+		{
+			ses->mccp4_in += cplen;
+			ses->mccp4_out += output.pos;
+
+			cplen = output.pos;
+			cpsrc = gtd->mccp_buf;
+		}
+	}
+#endif
 	else
 	{
 		cpsrc = src;
@@ -227,7 +272,7 @@ int client_translate_telopts(struct session *ses, unsigned char *src, int cplen)
 		ses->read_buf = (unsigned char *) realloc(ses->read_buf, ses->read_max);
 	}
 
-	memcpy(ses->read_buf + ses->read_len, cpsrc, cplen);
+	memmove(ses->read_buf + ses->read_len, cpsrc, cplen);
 
 	cpsrc = ses->read_buf;
 	cplen = ses->read_len + cplen;
@@ -314,6 +359,23 @@ int client_translate_telopts(struct session *ses, unsigned char *src, int cplen)
 
 					if (iac_client_table[cnt].func == client_init_mccp2)
 					{
+#ifdef HAVE_ZSTD_H
+						if (ses->mccp2 || ses->mccp4)
+						{
+							client_telopt_debug(ses, "ERROR: MCCP %d IS ALREADY ENABLED", ses->mccp2 ? 2 : 4);
+						}
+#endif
+						pop_call();
+						return client_translate_telopts(ses, cpsrc + skip, cplen - skip);
+					}
+					if (iac_client_table[cnt].func == client_init_mccp4)
+					{
+#ifdef HAVE_ZSTD_H
+						if (ses->mccp2 || ses->mccp4)
+						{
+							client_telopt_debug(ses, "ERROR: MCCP %d IS ALREADY ENABLED", ses->mccp2 ? 2 : 4);
+						}
+#endif
 						pop_call();
 						return client_translate_telopts(ses, cpsrc + skip, cplen - skip);
 					}
@@ -471,36 +533,31 @@ int client_translate_telopts(struct session *ses, unsigned char *src, int cplen)
 					}
 					break;
 
+				case ASCII_ESC:
+					skip = catch_vt102_codes(ses, cpsrc, cplen);
 
-				default:
-					if (HAS_BIT(ses->telopts, TELOPT_FLAG_PROMPT))
+					if (skip)
 					{
-						DEL_BIT(ses->telopts, TELOPT_FLAG_PROMPT);
-
-						// Fix up non vt muds
-
-						if (HAS_BIT(ses->flags, SES_FLAG_SPLIT) || !IS_SPLIT(ses))
-						{
-							if (!HAS_BIT(ses->telopts, TELOPT_FLAG_SGA))
-							{
-								*cpdst++ = '\n';
-								gtd->mud_output_len++;
-							}
-						}
-					}
-
-					if (*cpsrc == ASCII_ESC)
-					{
-						skip = catch_vt102_codes(ses, cpsrc, cplen);
-
-						if (skip)
-						{
-							cpsrc += skip;
-							cplen -= skip;
-							continue;
-						}
+						cpsrc += skip;
+						cplen -= skip;
+						continue;
 					}
 					break;
+			}
+			if (HAS_BIT(ses->telopts, TELOPT_FLAG_PROMPT))
+			{
+				DEL_BIT(ses->telopts, TELOPT_FLAG_PROMPT);
+
+				// Fix up non vt muds
+
+				if (HAS_BIT(ses->flags, SES_FLAG_SPLIT) || !IS_SPLIT(ses))
+				{
+					if (HAS_BIT(ses->telopts, TELOPT_FLAG_ECHO) || !HAS_BIT(ses->telopts, TELOPT_FLAG_SGA))
+					{
+						*cpdst++ = '\n';
+						gtd->mud_output_len++;
+					}
+				}
 			}
 			*cpdst++ = *cpsrc++;
 			gtd->mud_output_len++;
@@ -966,7 +1023,7 @@ int client_recv_sb_mssp(struct session *ses, int cplen, unsigned char *src)
 
 int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 {
-	char var[BUFFER_SIZE], val[BUFFER_SIZE], plain[BUFFER_SIZE], *pto;
+	char var[BUFFER_SIZE], val[BUFFER_SIZE], plain[BUFFER_SIZE], *pto, *ptv;
 	int i, nest, state[100], last;
 
 	var[0] = val[0] = state[0] = nest = last = 0;
@@ -977,9 +1034,9 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 	}
 
 	i = 3;
-	pto = var;
+	pto = ptv = var;
 
-	while (i < cplen && nest < 99)
+	while (i < cplen && nest < 99 && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		if (src[i] == IAC && src[i+1] == SE)
 		{
@@ -1052,7 +1109,7 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 						check_all_events(ses, EVENT_FLAG_TELNET, 1, 3, "IAC SB MSDP %s", var, var, val, plain);
 						check_all_events(ses, EVENT_FLAG_TELNET, 0, 3, "IAC SB MSDP", var, val, plain);
 					}
-					pto = var;
+					pto = ptv = var;
 				}
 				last = MSDP_VAR;
 				break;
@@ -1081,7 +1138,7 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 						check_all_events(ses, EVENT_FLAG_TELNET, 1, 3, "IAC SB MSDP %s", var, var, val, plain);
 						check_all_events(ses, EVENT_FLAG_TELNET, 0, 3, "IAC SB MSDP", var, val, plain);
 					}
-					pto = val;
+					pto = ptv = val;
 				}
 				last = MSDP_VAL;
 				break;
@@ -1134,12 +1191,17 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 		i++;
 	}
 
+	if (pto - ptv >= BUFFER_SIZE - 5000)
+	{
+		show_error(ses, LIST_COMMAND, "#ERROR: RCVD IAC SB MSDP: DATA EXCEEDS %d BYTES.", pto - ptv);
+	}
+
 	var[0] = val[0] = last = 0;
 
 	i = 3;
-	pto = var;
+	pto = ptv = var;
 
-	while (i < cplen && nest < 99)
+	while (i < cplen && nest < 99 && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		if (src[i] == IAC && src[i+1] == SE)
 		{
@@ -1211,7 +1273,7 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 						check_all_events(ses, EVENT_FLAG_TELNET, 1, 2, "IAC SB MSDP2JSON %s", var, var, plain);
 						check_all_events(ses, EVENT_FLAG_TELNET, 0, 2, "IAC SB MSDP2JSON", var, plain);
 					}
-					pto = var;
+					pto = ptv = var;
 				}
 				last = MSDP_VAR;
 				break;
@@ -1245,7 +1307,7 @@ int client_recv_sb_msdp(struct session *ses, int cplen, unsigned char *src)
 						check_all_events(ses, EVENT_FLAG_TELNET, 1, 2, "IAC SB MSDP2JSON %s", var, var, plain);
 						check_all_events(ses, EVENT_FLAG_TELNET, 0, 2, "IAC SB MSDP2JSON", var, plain);
 					}
-					pto = val;
+					pto = ptv = val;
 				}
 				last = MSDP_VAL;
 				break;
@@ -1667,7 +1729,7 @@ int client_recv_sb_zmp(struct session *ses, int cplen, unsigned char *src)
 
 int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 {
-	char mod[BUFFER_SIZE], val[BUFFER_SIZE], json[BUFFER_SIZE], *pto;
+	char mod[BUFFER_SIZE], val[BUFFER_SIZE], json[BUFFER_SIZE], *pto, *ptv;
 	int i, state[100], nest, type;
 
 	push_call("client_recv_sb_gmcp(%p,%d,%p)",ses,cplen,src);
@@ -1682,7 +1744,7 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 
 	i = 3;
 
-	pto = mod;
+	pto = ptv = mod;
 
 	// space out
 
@@ -1693,7 +1755,7 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 
 	// grab module
 
-	while (i < cplen && src[i] != IAC)
+	while (i < cplen && src[i] != IAC && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		if (src[i] == ' ' || src[i] == '{' || src[i] == '[')
 		{
@@ -1706,9 +1768,9 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 
 	// parse JSON content
 
-	pto = val;
+	pto = ptv = val;
 
-	while (i < cplen && src[i] != IAC && nest < 99)
+	while (i < cplen && src[i] != IAC && nest < 99 && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		switch (src[i])
 		{
@@ -1730,7 +1792,10 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 				break;
 
 			case '}':
-				nest--;
+				if (nest)
+				{
+					nest--;
+				}
 				i++;
 				if (nest != 0)
 				{
@@ -1749,7 +1814,10 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 				break;
 
 			case ']':
-				nest--;
+				if (nest)
+				{
+					nest--;
+				}
 				i++;
 				if (nest != 0)
 				{
@@ -1788,8 +1856,13 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 						case '\\':
 							i++;
 
-							if (i < cplen && src[i] == '"')
+							if (i < cplen && (src[i] == '"' || src[i] == '/'))
 							{
+								*pto++ = src[i++];
+							}
+							else if (i < cplen && src[i] == '\\')
+							{
+								*pto++ = '\\';
 								*pto++ = src[i++];
 							}
 							else
@@ -1879,12 +1952,17 @@ int client_recv_sb_gmcp(struct session *ses, int cplen, unsigned char *src)
 	}
 	*pto = 0;
 
+	if (pto - ptv >= BUFFER_SIZE - 5000)
+	{
+		show_error(ses, LIST_COMMAND, "#ERROR: RCVD IAC SB GMCP: DATA EXCEEDS %d BYTES.", pto - ptv);
+	}
+
 	// Raw json data for debugging purposes.
 
-	pto = json;
+	pto = ptv = json;
 	i = 3;
 
-	while (i < cplen && src[i] != IAC)
+	while (i < cplen && src[i] != IAC && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		switch (src[i])
 		{
@@ -1948,297 +2026,19 @@ void test_gmcp(struct session *ses, char *buf)
 }
 
 /*
-	MCCP2
-*/
-
-int client_recv_will_mccp2(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	check_all_events(ses, EVENT_FLAG_TELNET, 0, 0, "IAC WILL MCCP2");
-
-	if (check_all_events(ses, EVENT_FLAG_CATCH, 0, 0, "CATCH IAC WILL MCCP2"))
-	{
-		return 3;
-	}
-
-	if (HAS_BIT(ses->config_flags, CONFIG_FLAG_MCCP))
-	{
-		telnet_printf(ses, 3, "%c%c%c", IAC, DO, TELOPT_MCCP2);
-
-		client_telopt_debug(ses, "SENT IAC DO MCCP2");
-	}
-	else
-	{
-		telnet_printf(ses, 3, "%c%c%c", IAC, DONT, TELOPT_MCCP2);
-
-		client_telopt_debug(ses, "SENT IAC DONT MCCP2 (#CONFIG MCCP HAS BEEN DISABLED)");
-	}
-	return 3;
-}
-
-int client_send_dont_mccp2(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	telnet_printf(ses, 3, "%c%c%c", IAC, DONT, TELOPT_MCCP2);
-
-	client_telopt_debug(ses, "SENT DONT MCCP2");
-
-	return 3;
-}
-
-
-int client_init_mccp2(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	if (ses->mccp2)
-	{
-		client_telopt_debug(ses, "INFO MCCP2 ALREADY INITIALIZED");
-		return 5;
-	}
-
-	ses->mccp2 = (z_stream *) calloc(1, sizeof(z_stream));
-
-	ses->mccp2->data_type = Z_ASCII;
-	ses->mccp2->zalloc    = zlib_alloc;
-	ses->mccp2->zfree     = zlib_free;
-	ses->mccp2->opaque    = NULL;
-
-	if (inflateInit(ses->mccp2) != Z_OK)
-	{
-		tintin_puts2(ses, "MCCP2: FAILED TO INITIALIZE");
-		client_send_dont_mccp2(ses, 0, NULL);
-		free(ses->mccp2);
-		ses->mccp2 = NULL;
-	}
-	else
-	{
-		client_telopt_debug(ses, "INFO MCCP2 INITIALIZED");
-	}
-	return 5;
-}
-
-void client_end_mccp2(struct session *ses)
-{
-	if (ses->mccp2 == NULL)
-	{
-		return;
-	}
-/*
-	ses->mccp2->next_in     = NULL;
-	ses->mccp2->avail_in    = 0;
-
-	ses->mccp2->next_out    = gtd->mccp_buf;
-	ses->mccp2->avail_out   = gtd->mccp_len;
-
-	if (deflate(ses->mccp2, Z_FINISH) != Z_STREAM_END)
-	{
-		tintin_printf2(ses, "MCCP2: FAILED TO DEFLATE");
-	}
-*/
-	if (inflateEnd(ses->mccp2) == Z_STREAM_ERROR)
-	{
-		client_telopt_debug(ses, "MCCP2: inflateEnd failed:");
-	}
-
-	free(ses->mccp2);
-
-	ses->mccp2 = NULL;
-
-	client_telopt_debug(ses, "MCCP2: COMPRESSION END, DISABLING MCCP2");
-
-	return;
-}
-
-
-// MCCP3
-
-int client_recv_will_mccp3(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	check_all_events(ses, EVENT_FLAG_TELNET, 0, 0, "IAC WILL MCCP3");
-
-	if (check_all_events(ses, EVENT_FLAG_CATCH, 0, 0, "CATCH IAC WILL MCCP3"))
-	{
-		return 3;
-	}
-
-	if (HAS_BIT(ses->config_flags, CONFIG_FLAG_MCCP))
-	{
-		telnet_printf(ses, 3, "%c%c%c", IAC, DO, TELOPT_MCCP3);
-
-		client_telopt_debug(ses, "SENT IAC DO MCCP3");
-
-		client_init_mccp3(ses);
-
-	}
-	else
-	{
-		telnet_printf(ses, 3, "%c%c%c", IAC, DONT, TELOPT_MCCP3);
-
-		client_telopt_debug(ses, "SENT IAC DONT MCCP3 (#CONFIG MCCP HAS BEEN DISABLED)");
-	}
-	return 3;
-}
-
-int client_recv_dont_mccp3(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	check_all_events(ses, EVENT_FLAG_TELNET, 0, 0, "IAC DONT MCCP3");
-
-	if (check_all_events(ses, EVENT_FLAG_CATCH, 0, 0, "CATCH IAC DONT MCCP3"))
-	{
-	 	return 3;
-	}
-
-	if (ses->mccp3)
-	{
-		client_end_mccp3(ses);
-	}
-	return 3;
-}
-
-int client_recv_wont_mccp3(struct session *ses, int cplen, unsigned char *cpsrc)
-{
-	check_all_events(ses, EVENT_FLAG_TELNET, 0, 0, "IAC WONT MCCP3");
-
-	if (check_all_events(ses, EVENT_FLAG_CATCH, 0, 0, "CATCH IAC WONT MCCP3"))
-	{
-	 	return 3;
-	}
-
-	if (ses->mccp3)
-	{
-		client_end_mccp3(ses);
-	}
-	return 3;
-}
-
-int client_init_mccp3(struct session *ses)
-{
-	z_stream *stream;
-
-	if (ses->mccp3)
-	{
-		client_telopt_debug(ses, "INFO MCCP3 ALREADY INITIALIZED");
-
-		return TRUE;
-	}
-
-	stream = calloc(1, sizeof(z_stream));
-
-	stream->next_in	    = NULL;
-	stream->avail_in    = 0;
-
-	stream->next_out    = gtd->mccp_buf;
-	stream->avail_out   = gtd->mccp_len;
-
-	stream->data_type   = Z_ASCII;
-	stream->zalloc      = zlib_alloc;
-	stream->zfree       = zlib_free;
-	stream->opaque      = Z_NULL;
-
-	if (deflateInit(stream, Z_BEST_COMPRESSION) != Z_OK)
-	{
-		client_telopt_debug(ses, "INFO MCCP3 FAILED TO INITIALIZE");
-
-		free(stream);
-
-		return FALSE;
-	}
-
-	telnet_printf(ses, 5, "%c%c%c%c%c", IAC, SB, TELOPT_MCCP3, IAC, SE);
-
-	client_telopt_debug(ses, "SENT IAC SB MCCP3 IAC SE");
-
-	client_telopt_debug(ses, "INFO MCCP3 INITIALIZED");
-
-	ses->mccp3 = stream;
-
-	return TRUE;
-}
-
-void client_end_mccp3(struct session *ses)
-{
-	if (ses->mccp3 == NULL)
-	{
-		return;
-	}
-
-	ses->mccp3->next_in	= NULL;
-	ses->mccp3->avail_in	= 0;
-
-	ses->mccp3->next_out	= gtd->mccp_buf;
-	ses->mccp3->avail_out	= gtd->mccp_len;
-
-	if (deflate(ses->mccp3, Z_FINISH) != Z_STREAM_END)
-	{
-		tintin_printf2(ses, "MCCP3: FAILED TO DEFLATE");
-	}
-
-//	process_compressed(d);
-
-	if (deflateEnd(ses->mccp3) != Z_OK)
-	{
-		tintin_printf2(ses, "MCCP3: FAILED TO DEFLATE_END");
-	}
-
-	free(ses->mccp3);
-
-	ses->mccp3 = NULL;
-
-	client_telopt_debug(ses, "MCCP3: COMPRESSION END, DISABLING MCCP3");
-
-	return;
-}
-
-int client_write_compressed(struct session *ses, char *txt, int length)
-{
-	int result;
-
-	ses->mccp3->next_in    = (unsigned char *) txt;
-	ses->mccp3->avail_in   = length;
-
-	ses->mccp3->next_out   = gtd->mccp_buf;
-	ses->mccp3->avail_out  = gtd->mccp_len;
-
-	if (deflate(ses->mccp3, Z_SYNC_FLUSH) != Z_OK)
-	{
-		syserr_printf(ses, "client_write_compressed: deflate");
-
-		return 0;
-	}
-
-#ifdef HAVE_GNUTLS_H
-
-	if (ses->ssl)
-	{
-		result = gnutls_record_send(ses->ssl, gtd->mccp_buf, gtd->mccp_len - ses->mccp3->avail_out);
-
-		while (result == GNUTLS_E_INTERRUPTED || result == GNUTLS_E_AGAIN)
-		{
-			result = gnutls_record_send(ses->ssl, 0, 0);
-		}
-		return result;
-	}
-	else
-#endif
-
-	result = write(ses->socket, gtd->mccp_buf, gtd->mccp_len - ses->mccp3->avail_out);
-
-	if (result == -1)
-	{
-		syserr_printf(ses, "client_write_compressed: write");
-
-		return -1;
-	}
-
-	return result;
-}
-
-/*
-	Returns the length of a telnet subnegotiation
+	Checks if a telnet subnegotiation is valid
 */
 
 int client_skip_sb(struct session *ses, int cplen, unsigned char *cpsrc)
 {
 	int i;
 
-	for (i = 1 ; i < cplen ; i++)
+	if (cpsrc[cplen - 1] == SE && cpsrc[cplen - 2] == IAC)
+	{
+		return cplen;
+	}
+
+	for (i = 3 ; i < cplen ; i++)
 	{
 		if (cpsrc[i] == SE && cpsrc[i-1] == IAC)
 		{
@@ -2253,7 +2053,7 @@ int client_skip_sb(struct session *ses, int cplen, unsigned char *cpsrc)
 
 int client_recv_sb(struct session *ses, int cplen, unsigned char *cpsrc)
 {
-	char *pt1, *pt2, var1[BUFFER_SIZE], var2[BUFFER_SIZE];
+	char *pto, var[BUFFER_SIZE], *ptv;
 	int i;
 
 	if (client_skip_sb(ses, cplen, cpsrc) > cplen)
@@ -2261,29 +2061,20 @@ int client_recv_sb(struct session *ses, int cplen, unsigned char *cpsrc)
 		return cplen + 1;
 	}
 
-	pt1 = var1;
-	pt2 = var2;
+	i = 3;
+	pto = ptv = var;
 
-	for (i = 3 ; i < cplen ; i++)
+	while (i < cplen && pto - ptv < BUFFER_SIZE - 5000)
 	{
 		if (cpsrc[i] == IAC && i + 1 < cplen && cpsrc[i+1] == SE)
 		{
 			break;
 		}
-		else
-		{
-			*pt1++ = cpsrc[i];
-
-			sprintf(pt2, "%03d ", cpsrc[i]);
-
-			pt2 += 4;
-		}
+		*pto++ = cpsrc[i++];
 	}
+	*pto = 0;
 
-	*pt1 = 0;
-	*pt2 = 0;
-
-	check_all_events(ses, EVENT_FLAG_TELNET, 1, 2, "IAC SB %s", telopt_table[cpsrc[2]].name, var1, var2);
+	check_all_events(ses, EVENT_FLAG_TELNET, 1, 1, "IAC SB %s", telopt_table[cpsrc[2]].name, var);
 
 	return i + 2;
 }

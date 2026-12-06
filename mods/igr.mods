@@ -1,3 +1,49 @@
+Jun 2026        2.02.62
+------------------------------------------------------------------------------
+list.c          Added #list <var> tabulate [key] which will turn a list into
+                a table: #info configs save;#list info[CONFIGS] tabulate arg1
+
+trigger.c       Added invalid priority warnings to #alias and #button.
+
+scan.c          Fixed a minor issue with numeric data in #scan json.
+
+*.c             Fixed memory issues in port.c base.c files.c chat.c scan.c
+                history.c mapper.c buffer.c telopt_client.c substitute.c
+                - thanks to Jay & Claude for the reports.
+
+*.c             Various performance improvements in nest.c vt102.c regex.c
+                net.c text.c buffer.c main.c log.c - thanks to Jay & Claude
+                for the reports.
+
+*.c             Changed the TinTin++ license from GPL-3 to LGPL 2.1
+
+line.c          Added #line ignore [list] {argument}. Example:
+                #line ignore {variables;functions} {#showme @gts{${test}}}
+
+mccp.c          Added basic server to client mccp4 zstd support for #session.
+
+telopt_server.c Added basic server to client mccp4 zstd support for #port.
+
+trigger.c       Using an alias that doesn't contain %0-%99 and providing an
+                an argument will no longer generate a warning, unless the
+                alias command ends with a ';'. If you do want the old behavior
+                change the alias end from ';' to ';#1'.
+
+regex.c         Increased trigger processing speed by 2x.
+
+misc.c          Calling #send with two arguments will generate a warning to
+                fix your scripts.
+
+regex.c         Increased command history processing speed by 15x.
+
+terminal.c      Enabling DECSET 7727 to force keypad mode in mintty. This
+                changes the behavior of the escape key to a unique key code.
+                Those doing something funky with the escape key need to update
+                their macros, or switch to using the alt key.
+
+mapper.c        Added #map set roomflag path, can be used to add temporary room
+                highlights.
+
 Jan 2026        2.02.61
 ------------------------------------------------------------------------------
 substitute.c    Fixed a bug causing improper handling of large variables.
@@ -1759,7 +1805,7 @@ class.c        Added #class {class} SIZE {variable} option to store the size
 event.c        Added the SHORT-CLICKED mouse events. It triggers when the
                time between pressing and releasing the mouse button is
                less than 0.5 seconds. The event is not triggered when
-               double or triple clicks occure, but will trigger on the
+               double or triple clicks occur, but will trigger on the
                first click of a double click, just like a triple click
                event will be preceded by a double click event.
 
@@ -4357,7 +4403,7 @@ math.c         Added a close to complete mathematical expression routine.
                adding some better string support.
 
 ivars.c        stripped all the stuff that is now covered by math.c or
-               variables.c only leaving #ifexits. And then it occured to me
+               variables.c only leaving #ifexits. And then it occurred to me
                that #if {"$variable" != "$*"} {true} {false} would
                very well replace the 'ifexits' check. So ivars.c is no more.
 

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -246,6 +235,8 @@ DO_LINE(line_gag)
 
 DO_LINE(line_ignore)
 {
+	int i, flags = 0;
+
 	arg = get_arg_in_braces(ses, arg, arg1, GET_ALL);
 
 	if (*arg1 == 0)
@@ -255,10 +246,77 @@ DO_LINE(line_ignore)
 		return ses;
 	}
 
+	arg = get_arg_in_braces(ses, arg, arg2, GET_ALL);
+
+	if (*arg2 == 0)
+	{
+		flags = 1 << LIST_ACTION | 1 << LIST_ALIAS | 1 << LIST_EVENT | 1 << LIST_GAG | 1 << LIST_HIGHLIGHT | 1 << LIST_HISTORY | 1 << LIST_PATHDIR | 1 << LIST_PROMPT | 1 << LIST_SUBSTITUTE | 1 << LIST_MAX;
+
+		gtd->level->ignore++;
+
+		if (gtd->level->ignore < STACK_SIZE)
+		{
+			gtd->ignore_flags[gtd->level->ignore] = flags;
+
+			ses = script_driver(ses, LIST_COMMAND, NULL, arg1);
+		}
+		else if (gtd->level->ignore == STACK_SIZE)
+		{
+			show_error(ses, LIST_COMMAND, "#ERROR: #LINE IGNORE: MAXIMUM STACK SIZE REACHED.");		
+		}
+		gtd->level->ignore--;
+
+		return ses;
+	}
+
+	arg = arg1;
+
+	while (*arg)
+	{
+		arg = get_arg_in_braces(ses, arg, arg3, GET_ONE);
+
+		for (i = 0 ; i < LIST_MAX ; i++)
+		{
+			if (is_abbrev(arg3, list_table[i].name_multi))
+			{
+				SET_BIT(flags, 1 << i);
+				break;
+			}
+		}
+		if (i == LIST_MAX)
+		{
+			show_error(ses, LIST_COMMAND, "#LINE IGNORE: UNKNOWN LISTNAME {%s}.", arg3);
+		}
+		if (*arg == COMMAND_SEPARATOR)
+		{
+			arg++;
+		}
+	}
+
+	if (flags == 0)
+	{
+		for (i = 0 ; i < LIST_MAX ; i++)
+		{
+			if (!HAS_BIT(list_table[i].flags, LIST_FLAG_HIDE))
+			{
+				show_error(ses, LIST_COMMAND, "#SYNTAX: #LINE {IGNORE} {%s} <COMMAND>", list_table[i].name_multi);
+			}
+		}
+		return ses;
+	}
+
 	gtd->level->ignore++;
 
-	ses = script_driver(ses, LIST_COMMAND, NULL, arg1);
+	if (gtd->level->ignore < STACK_SIZE)
+	{
+		gtd->ignore_flags[gtd->level->ignore] = flags;
 
+		ses = script_driver(ses, LIST_COMMAND, NULL, arg2);
+	}
+	else if (gtd->level->ignore == STACK_SIZE)
+	{
+		show_error(ses, LIST_COMMAND, "#ERROR: #LINE IGNORE: MAXIMUM STACK SIZE REACHED.");
+	}
 	gtd->level->ignore--;
 
 	return ses;
@@ -297,24 +355,27 @@ DO_LINE(line_log)
 
 	if (*arg1 && *arg2)
 	{
-		substitute(ses, arg2, arg2, SUB_ESC|SUB_COL|SUB_LNF);
+		substitute(ses, arg2, arg2, SUB_ESC|SUB_COL|SUB_LNF|SUB_LOG);
 
 		if (ses->log->file && !strcmp(ses->log->name, arg1))
 		{
-			logit(ses, arg2, ses->log->file, LOG_FLAG_NONE);
+			logit(ses, arg2, ses->log->file, LOG_FLAG_NONE|LOG_FLAG_UPDATE);
 		}
 		else if (ses->log->line_time == gtd->time && !strcmp(ses->log->line_name, arg1))
 		{
-			logit(ses, arg2, ses->log->line_file, LOG_FLAG_NONE);
+			logit(ses, arg2, ses->log->line_file, LOG_FLAG_NONE|LOG_FLAG_UPDATE);
 		}
 		else
 		{
+			if (ses->log->line_file)
+			{
+				fclose(ses->log->line_file);
+
+				ses->log->line_file = NULL;
+			}
+
 			if ((logfile = fopen(arg1, "a")))
 			{
-				if (ses->log->line_file)
-				{
-					fclose(ses->log->line_file);
-				}
 				free(ses->log->line_name);
 
 				ses->log->line_name = strdup(arg1);
@@ -323,7 +384,7 @@ DO_LINE(line_log)
 
 				logheader(ses, ses->log->line_file, LOG_FLAG_APPEND | HAS_BIT(ses->log->mode, LOG_FLAG_HTML));
 
-				logit(ses, arg2, ses->log->line_file, LOG_FLAG_NONE);
+				logit(ses, arg2, ses->log->line_file, LOG_FLAG_NONE|LOG_FLAG_UPDATE);
 			}
 			else
 			{
@@ -337,23 +398,29 @@ DO_LINE(line_log)
 		{
 			SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
 		}
-		else if ((logfile = fopen(arg1, "a")))
+		else
 		{
 			if (ses->log->next_file)
 			{
 				fclose(ses->log->next_file);
+
+				ses->log->next_file = NULL;
 			}
-			free(ses->log->next_name);
 
-			ses->log->next_name = strdup(arg1);
-			ses->log->next_file = logfile;
-			ses->log->next_time = gtd->time;
+			if ((logfile = fopen(arg1, "a")))
+			{
+				free(ses->log->next_name);
 
-			SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
-		}
-		else
-		{
-			show_error(ses, LIST_COMMAND, "#ERROR: #LINE LOG {%s}: COULDN'T OPEN FILE.", arg1);
+				ses->log->next_name = strdup(arg1);
+				ses->log->next_file = logfile;
+				ses->log->next_time = gtd->time;
+
+				SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
+			}
+			else
+			{
+				show_error(ses, LIST_COMMAND, "#ERROR: #LINE LOG {%s}: COULDN'T OPEN FILE.", arg1);
+			}
 		}
 	}
 	else
@@ -375,27 +442,30 @@ DO_LINE(line_logverbatim)
 	{
 		if (ses->log->file && !strcmp(ses->log->name, arg1))
 		{
-			logit(ses, arg2, ses->log->file, LOG_FLAG_LINEFEED);
+			logit(ses, arg2, ses->log->file, LOG_FLAG_LINEFEED|LOG_FLAG_UPDATE);
 		}
 		else if (ses->log->line_time == gtd->time && !strcmp(ses->log->line_name, arg1))
 		{
-			logit(ses, arg2, ses->log->line_file, LOG_FLAG_LINEFEED|LOG_FLAG_PLAIN);
+			logit(ses, arg2, ses->log->line_file, LOG_FLAG_LINEFEED|LOG_FLAG_PLAIN|LOG_FLAG_UPDATE);
 		}
 		else
 		{
+			if (ses->log->line_file)
+			{
+				fclose(ses->log->line_file);
+
+				ses->log->line_file = NULL;
+			}
+
 			if ((logfile = fopen(arg1, "a")))
 			{
-				if (ses->log->line_file)
-				{
-					fclose(ses->log->line_file);
-				}
 				free(ses->log->line_name);
 
 				ses->log->line_name = strdup(arg1);
 				ses->log->line_file = logfile;
 				ses->log->line_time = gtd->time;
 
-				logit(ses, arg2, ses->log->line_file, LOG_FLAG_LINEFEED|LOG_FLAG_PLAIN);
+				logit(ses, arg2, ses->log->line_file, LOG_FLAG_LINEFEED|LOG_FLAG_PLAIN|LOG_FLAG_UPDATE);
 			}
 			else
 			{
@@ -409,23 +479,29 @@ DO_LINE(line_logverbatim)
 		{
 			SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
 		}
-		else if ((logfile = fopen(arg1, "a")))
+		else
 		{
 			if (ses->log->next_file)
 			{
 				fclose(ses->log->next_file);
+
+				ses->log->next_file = NULL;
 			}
-			free(ses->log->next_name);
 
-			ses->log->next_name = strdup(arg1);
-			ses->log->next_file = logfile;
-			ses->log->next_time = gtd->time;
+			if ((logfile = fopen(arg1, "a")))
+			{
+				free(ses->log->next_name);
 
-			SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
-		}
-		else
-		{
-			show_error(ses, LIST_COMMAND, "#ERROR: #LINE LOGVERBATIM {%s}: COULDN'T OPEN FILE.", arg1);
+				ses->log->next_name = strdup(arg1);
+				ses->log->next_file = logfile;
+				ses->log->next_time = gtd->time;
+
+				SET_BIT(ses->log->mode, LOG_FLAG_NEXT);
+			}
+			else
+			{
+				show_error(ses, LIST_COMMAND, "#ERROR: #LINE LOGVERBATIM {%s}: COULDN'T OPEN FILE.", arg1);
+			}
 		}
 	}
 	else
@@ -542,7 +618,7 @@ DO_LINE(line_json)
 
 	return ses;
 }
-	
+
 DO_LINE(line_multishot)
 {
 	unsigned int shots;
@@ -659,9 +735,13 @@ DO_LINE(line_substitute)
 			if (is_abbrev(arg3, substitution_table[i].name))
 			{
 				SET_BIT(flags, substitution_table[i].bitvector);
+				break;
 			}
 		}
-
+		if (*substitution_table[i].name == 0)
+		{
+			show_error(ses, LIST_COMMAND, "#LINE SUBSTITUTE: UNKNOWN OPTION {%s}.", arg3);
+		}
 		if (*arg == COMMAND_SEPARATOR)
 		{
 			arg++;
@@ -714,5 +794,3 @@ DO_LINE(line_verbose)
 
 	return ses;
 }
-
-	

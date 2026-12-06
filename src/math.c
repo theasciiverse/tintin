@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -1454,6 +1443,7 @@ unsigned long long tintou(char *str)
 int is_number(char *str)
 {
 	char *ptr = str;
+	static time_t warning;
 	int i = 1, d = 0, valid = 0;
 
 	if (*ptr == 0)
@@ -1518,6 +1508,12 @@ int is_number(char *str)
 		{
 			break;
 		}
+	}
+	if (valid && i > 1 && warning < gtd->time)
+	{
+		warning = gtd->time + 3600;
+
+		show_error(gtd->ses, LIST_COMMAND, "#WARNING: IS_NUMBER {%s}. THE : TIME OPERATOR IN #MATH WILL BE REMOVED IN FUTURE RELEASES.", str);
 	}
 	return valid;
 }

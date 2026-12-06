@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -1059,7 +1048,7 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 	struct listnode *node;
 	struct listroot *root;
 	struct session *sesptr;
-	char *temp, *buf, *buffer, *pti, *pto, *out, *ptt, *str;
+	char *temp, *buf, *pti, *pto, *out, *ptt, *str;
 	char *pte, old[10] = { 0 };
 	int i, skip, cnt, escape = FALSE, flags_neol = flags;
 
@@ -1068,10 +1057,10 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 	temp   = str_alloc_stack(0);
 	buf    = str_alloc_stack(0);
 
-	buffer = (string == result) ? str_alloc_stack(0) : result;
+	out = (string == result) ? str_alloc_stack(0) : result;
 
 	pti = string;
-	pto = out = buffer;
+	pto = out;
 
 	DEL_BIT(flags_neol, SUB_EOL|SUB_LNF);
 
@@ -1084,7 +1073,7 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 			continue;
 		}
 /*
-		if (pto - buffer > BUFFER_SIZE - 1000)
+		if (pto - out > BUFFER_SIZE - 1000)
 		{
 			pto += sprintf(pto, "[BUFFER OVERFLOW]"); // causes large variables to fail to load
 			goto eol;
@@ -1130,13 +1119,13 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 
 				if (string == result)
 				{
-					strcpy(result, buffer);
+					strcpy(result, out);
 				}
 				pop_call();
-				return pto - buffer;
+				return pto - out;
 
 			case '@':
-				if (HAS_BIT(flags, SUB_FUN) && !HAS_BIT(ses->list[LIST_FUNCTION]->flags, LIST_FLAG_IGNORE))
+				if (HAS_BIT(flags, SUB_FUN) && !IS_IGNORED(LIST_FUNCTION) && !HAS_BIT(ses->list[LIST_FUNCTION]->flags, LIST_FLAG_IGNORE))
 				{
 					i = 1;
 					escape = FALSE;
@@ -1288,7 +1277,7 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 				break;
 
 			case '*':
-				if (HAS_BIT(flags, SUB_VAR) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
+				if (HAS_BIT(flags, SUB_VAR) && !IS_IGNORED(LIST_VARIABLE) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
 				{
 					int brace = FALSE;
 					i = 1;
@@ -1394,7 +1383,7 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 				break;
 
 			case '$':
-				if (HAS_BIT(flags, SUB_VAR) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
+				if (HAS_BIT(flags, SUB_VAR) && !IS_IGNORED(LIST_VARIABLE) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
 				{
 					int brace = FALSE;
 					i = 1;
@@ -1528,7 +1517,7 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 						pti += is_digit(pti[2]) ? 3 : 2;
 					}
 				}
-				else if (HAS_BIT(flags, SUB_VAR) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
+				else if (HAS_BIT(flags, SUB_VAR) && !IS_IGNORED(LIST_VARIABLE) && !HAS_BIT(ses->list[LIST_VARIABLE]->flags, LIST_FLAG_IGNORE) && is_variable(ses, pti))
 				{
 					int brace = FALSE;
 					i = 1;
@@ -1786,7 +1775,11 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 			case '<':
 				if (HAS_BIT(flags, SUB_COL))
 				{
-					if (old[0] && !strncmp(old, pti, strlen(old)))
+					if (pti[1] == 0 || pti[2] == 0 || pti[3] == 0 || pti[4] == 0)
+					{
+						*pto++ = *pti++;
+					}
+					else if (old[0] && !strncmp(old, pti, strlen(old)))
 					{
 						pti += strlen(old);
 					}
@@ -2024,7 +2017,17 @@ int substitute(struct session *ses, char *string, char *result, int flags)
 							*pto++ = '\a';
 							break;
 						case 'b':
-							*pto++ = '\b';
+							if (HAS_BIT(flags, SUB_LOG))
+							{
+								if (pto > out)
+								{
+									pto--;
+								}
+							}
+							else
+							{
+								*pto++ = '\b';
+							}
 							break;
 						case 'c':
 							if (pti[1])
@@ -2401,6 +2404,16 @@ int is_color_name(char *string)
 				if (*color_table[cnt].name == 0)
 				{
 					return FALSE;
+				}
+				{
+					static time_t warning;
+
+					if (warning < gtd->time)
+					{
+						show_error(gtd->ses, LIST_HIGHLIGHT, "#WARNING: #HIGHLIGHT COLOR {%s} SHOULD BE CHANGED TO {%s}.", string, color_table[cnt].name);
+
+						warning = gtd->time + 3600;
+					}
 				}
 			}
 			string += strlen(color_table[cnt].name);

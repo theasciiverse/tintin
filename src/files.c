@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -85,13 +73,16 @@ struct session *read_file(struct session *ses, FILE *file, char *filename)
 
 	fseek(file, 0, SEEK_SET);
 
-	if ((bufi = (char *) calloc(1, size + 2)) == NULL || (bufo = (char *) calloc(1, size + 2)) == NULL)
+	bufi = (char *) calloc(1, size + 2);
+	bufo = (char *) calloc(1, size + 2);
+
+	if (bufi == NULL || bufo == NULL)
 	{
 		check_all_events(ses, EVENT_FLAG_SYSTEM, 0, 2, "READ ERROR", filename, "FAILED TO ALLOCATE MEMORY");
 
 		tintin_printf(ses, "#ERROR: #READ {%s}: FAILED TO ALLOCATE %d BYTES OF MEMORY.", filename, size + 2);
 
-		return ses;
+		goto end;
 	}
 
 
@@ -101,7 +92,7 @@ struct session *read_file(struct session *ses, FILE *file, char *filename)
 		
 		tintin_printf(ses, "#ERROR: #READ {%s}: FREAD FAILURE.", filename);
 
-		return ses;
+		goto end;
 	}
 
 	pti = bufi;
@@ -300,10 +291,7 @@ struct session *read_file(struct session *ses, FILE *file, char *filename)
 
 		tintin_printf(ses, "#ERROR: #READ {%s}: MISSING %d '%c' BETWEEN LINE %d AND %d.", filename, abs(lvl), lvl < 0 ? DEFAULT_OPEN : DEFAULT_CLOSE, fix == 0 ? 1 : ok, fix == 0 ? lnc + 1 : fix);
 
-		free(bufi);
-		free(bufo);
-
-		return ses;
+		goto end;
 	}
 
 	if (com)
@@ -312,10 +300,7 @@ struct session *read_file(struct session *ses, FILE *file, char *filename)
 
 		tintin_printf(ses, "#ERROR: #READ {%s}: MISSING %d '%s'", filename, abs(com), com < 0 ? "/*" : "*/");
 
-		free(bufi);
-		free(bufo);
-
-		return ses;
+		goto end;
 	}
 
 	sprintf(temp, "#CONFIG {TINTIN CHAR} {%c}", bufo[0]);
@@ -397,11 +382,14 @@ struct session *read_file(struct session *ses, FILE *file, char *filename)
 			}
 		}
 	}
-	free(bufi);
-	free(bufo);
 
 	check_all_events(ses, EVENT_FLAG_SYSTEM, 0, 1, "READ FILE", filename);
 	check_all_events(ses, EVENT_FLAG_SYSTEM, 1, 1, "READ FILE %s", filename, filename);
+
+	end:
+
+	free(bufi);
+	free(bufo);
 
 	return ses;
 }

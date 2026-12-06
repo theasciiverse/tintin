@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -25,6 +14,7 @@
 
 #include "tintin.h"
 
+#include <sys/uio.h>
 
 void print_line(struct session *ses, char **str, int prompt)
 {
@@ -74,19 +64,49 @@ void print_line(struct session *ses, char **str, int prompt)
 		str_cpy(&out, *str);
 	}
 
-	if (prompt)
-	{
-		print_stdout(0, 0, "%s", out);
-	}
-	else
-	{
-		print_stdout(0, 0, "%s\n", out);
-	}
+	puts_stdout(0, 0, out, prompt);
 
 //	add_line_screen(out);
 
 	pop_call();
 	return;
+}
+
+void puts_stdout(int row, int col, char *str, int prompt)
+{
+	if (gtd->detach_port)
+	{
+		if (gtd->detach_sock)
+		{
+			struct iovec iov[2] = {{(void *) str, strlen(str)}, {"\n", 1}};
+
+			if (writev(gtd->detach_sock, iov, prompt ? 1 : 2) == -1)
+			{
+				syserr_printf(gtd->ses, "puts_stdout: writev:");
+			}
+		}
+	}
+	else
+	{
+		if (!IS_IGNORED(LIST_MAX))
+		{
+			SET_BIT(gtd->flags, TINTIN_FLAG_DISPLAYUPDATE);
+		}
+
+		if (prompt)
+		{
+			fputs(str, stdout);
+		}
+		else
+		{
+			puts(str);
+		}
+
+		if (row && col)
+		{
+			set_line_screen(gtd->ses, str, row, col);
+		}
+	}
 }
 
 void print_stdout(int row, int col, char *format, ...)
@@ -111,7 +131,7 @@ void print_stdout(int row, int col, char *format, ...)
 	}
 	else
 	{
-		if (gtd->level->ignore == 0)
+		if (!IS_IGNORED(LIST_MAX))
 		{
 			SET_BIT(gtd->flags, TINTIN_FLAG_DISPLAYUPDATE);
 		}
@@ -126,6 +146,7 @@ void print_stdout(int row, int col, char *format, ...)
 	}
 	free(buffer);
 }
+
 
 /*
 	Word wrapper, only wraps scrolling region
@@ -160,29 +181,32 @@ int word_wrap(struct session *ses, char *textin, char *textout, int flags, int *
 
 	while (*pti && pto - textout < BUFFER_SIZE)
 	{
-		skip = skip_vt102_codes(pti);
-
-		if (skip)
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-			if (ses->color)
-			{
-				get_color_codes(color, pti, color, GET_ONE);
+			skip = skip_vt102_codes(pti);
 
-				if (HAS_BIT(flags, WRAP_FLAG_DISPLAY))
-				{
-					interpret_vt102_codes(ses, pti, TRUE);
-				}
-
-				for (i = 0 ; i < skip ; i++)
-				{
-					*pto++ = *pti++;
-				}
-			}
-			else
+			if (skip)
 			{
-				pti += skip;
+				if (ses->color)
+				{
+					get_color_codes(color, pti, color, GET_ONE);
+
+					if (HAS_BIT(flags, WRAP_FLAG_DISPLAY))
+					{
+						interpret_vt102_codes(ses, pti, TRUE);
+					}
+
+					for (i = 0 ; i < skip ; i++)
+					{
+						*pto++ = *pti++;
+					}
+				}
+				else
+				{
+					pti += skip;
+				}
+				continue;
 			}
-			continue;
 		}
 
 		if (*pti == '\n')
@@ -229,7 +253,7 @@ int word_wrap(struct session *ses, char *textin, char *textout, int flags, int *
 
 			if (HAS_BIT(ses->config_flags, CONFIG_FLAG_WORDWRAP))
 			{
-				if (ses->cur_col - cur_space >= 15 || wrap <= 20 || !SCROLL(ses))
+				if (ses->cur_col - cur_space >= 15 || wrap <= 20 || !IS_SCROLL(ses))
 				{
 					*pto++ = '\n';
 					pto += sprintf(pto, "%s", color);
@@ -351,24 +375,27 @@ int word_wrap_split(struct session *ses, char *textin, char *textout, int wrap, 
 			return 1;
 		}
 
-		skip = skip_vt102_codes(pti);
-
-		if (skip)
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-			if (ses->color)
-			{
-				get_color_codes(color, pti, color, GET_ONE);
+			skip = skip_vt102_codes(pti);
 
-				for (i = 0 ; i < skip ; i++)
-				{
-					*pto++ = *pti++;
-				}
-			}
-			else
+			if (skip)
 			{
-				pti += skip;
+				if (ses->color)
+				{
+					get_color_codes(color, pti, color, GET_ONE);
+
+					for (i = 0 ; i < skip ; i++)
+					{
+						*pto++ = *pti++;
+					}
+				}
+				else
+				{
+					pti += skip;
+				}
+				continue;
 			}
-			continue;
 		}
 
 		if (*pti == '\n')

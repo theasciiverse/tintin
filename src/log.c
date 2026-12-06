@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -159,11 +148,24 @@ DO_LOG(log_move)
 
 	arg = sub_arg_in_braces(ses, arg, arg3, GET_ALL, SUB_VAR|SUB_FUN);
 
+	if (ses->log->line_file && !strcmp(ses->log->line_name, arg2))
+	{
+		fclose(ses->log->line_file);
+
+		ses->log->line_file = NULL;
+	}
+
 	result = rename(arg2, arg3);
 
 	if (result == 0)
 	{
 		show_message(ses, LIST_COMMAND, "#LOG MOVE: FILE {%s} MOVED TO {%s}.", arg2, arg3);
+
+		if (ses->log->file && !strcmp(ses->log->name, arg2))
+		{
+			RESTRING(ses->log->name, arg3);
+		}
+
 	}
 	else
 	{
@@ -291,7 +293,16 @@ void logit(struct session *ses, char *txt, FILE *file, int flags)
 	}
 	fputs(out, file);
 
-	fflush(file);
+	if (HAS_BIT(flags, LOG_FLAG_FLUSH))
+	{
+		fflush(file);
+	}
+
+	if (HAS_BIT(flags, LOG_FLAG_UPDATE))
+	{
+		SET_BIT(gtd->flags, TINTIN_FLAG_FILEUPDATE);
+		SET_BIT(ses->flags, SES_FLAG_FILEUPDATE);
+	}
 
 	pop_call();
 	return;
@@ -372,7 +383,7 @@ void vt102_to_html(struct session *ses, char *txt, char *out)
 	char xtc[6]  = { '0', '6', '8', 'B', 'D', 'F' };
 	char *ans[16] = { "000", "A00", "0A0", "AA0", "00A", "A0A", "0AA", "AAA", "555", "F55", "5F5", "FF5", "55F", "F5F", "5FF", "FFF" };
 
-	int vtc, fgc, bgc, cnt;
+	int vtc, fgc, bgc, skip, cnt;
 	int rgb[6] = { 0, 0, 0, 0, 0, 0 };
 
 	vtc = ses->vtc;
@@ -384,9 +395,9 @@ void vt102_to_html(struct session *ses, char *txt, char *out)
 
 	while (*pti)
 	{
-		while (skip_vt102_codes_non_graph(pti))
+		if ((skip = skip_all_vt102_codes_non_graph(pti)))
 		{
-			pti += skip_vt102_codes_non_graph(pti);
+			pti += skip;
 		}
 
 		switch (*pti)

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -241,6 +230,10 @@ int skip_vt102_codes(char *str)
 					return skip;
 
 				case 'R':
+					if (str[3] == '\a')
+					{
+						return 4;
+					}
 					return 3;
 
 				default:
@@ -275,6 +268,29 @@ int skip_vt102_codes(char *str)
 		}
 	}
 	return skip;
+}
+
+int skip_all_vt102_codes(char *str)
+{
+	char *pts = str;
+	int skip;
+
+	while (*pts)
+	{
+		if ((unsigned char) *pts >= 32 && *pts != 127)
+		{
+			return pts - str;
+		}
+
+		skip = skip_vt102_codes(pts);
+
+		if (skip == 0)
+		{
+			return pts - str;
+		}
+		pts += skip;
+	}
+	return pts - str;
 }
 
 int skip_vt102_codes_non_graph(char *str)
@@ -390,19 +406,50 @@ int skip_vt102_codes_non_graph(char *str)
 	return 0;
 }
 
+int skip_all_vt102_codes_non_graph(char *str)
+{
+	char *pts = str;
+	int skip;
+
+	while (*pts)
+	{
+		if ((unsigned char) *pts >= 32 && *pts != 127)
+		{
+			return pts - str;
+		}
+
+		skip = skip_vt102_codes_non_graph(pts);
+
+		if (skip == 0)
+		{
+			return pts - str;
+		}
+		pts += skip;
+	}
+	return pts - str;
+}
+
 int get_vt102_width(struct session *ses, char *str, int *str_len)
 {
-	int raw_len;
-
 	*str_len = 0;
+
+	if (*str >= 32 && *str < 127)
+	{
+		*str_len = 1;
+
+		return 1;
+	}
 
 	if (*str)
 	{
-		raw_len = skip_vt102_codes(str);
-
-		if (raw_len)
+		if ((unsigned char) *str < 32 || *str == 127)
 		{
-			return raw_len;
+			int raw_len = skip_vt102_codes(str);
+
+			if (raw_len)
+			{
+				return raw_len;
+			}
 		}
 
 		if (HAS_BIT(ses->charset, CHARSET_FLAG_EUC))
@@ -583,18 +630,22 @@ int find_secure_color_code(char *str)
 }
 
 
-int strip_vt102_codes(char *str, char *buf)
+int strip_vt102_codes(char *str, char *out)
 {
 	char *pti, *pto;
+	int skip;
 
 	pti = (char *) str;
-	pto = (char *) buf;
+	pto = (char *) out;
 
 	while (*pti)
 	{
-		while (skip_vt102_codes(pti))
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-			pti += skip_vt102_codes(pti);
+			if ((skip = skip_all_vt102_codes(pti)))
+			{
+				pti += skip;
+			}
 		}
 
 		if (*pti)
@@ -604,22 +655,26 @@ int strip_vt102_codes(char *str, char *buf)
 	}
 	*pto = 0;
 
-	return pto - buf;
+	return pto - out;
 }
 
 
-void strip_vt102_codes_non_graph(char *str, char *buf)
+void strip_vt102_codes_non_graph(char *str, char *out)
 {
 	char *pti, *pto;
+	int skip;
 
 	pti = str;
-	pto = buf;
+	pto = out;
 
 	while (*pti)
 	{
-		while (skip_vt102_codes_non_graph(pti))
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-			pti += skip_vt102_codes_non_graph(pti);
+			if ((skip = skip_all_vt102_codes_non_graph(pti)))
+			{
+				pti += skip;
+			}
 		}
 
 		if (*pti)
@@ -630,21 +685,24 @@ void strip_vt102_codes_non_graph(char *str, char *buf)
 	*pto = 0;
 }
 
-void strip_non_vt102_codes(char *str, char *buf)
+void strip_non_vt102_codes(char *str, char *out)
 {
 	char *pti, *pto;
-	int len;
+	int skip;
 
 	pti = str;
-	pto = buf;
+	pto = out;
 
 	while (*pti)
 	{
-		while ((len = skip_vt102_codes(pti)) != 0)
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-			memcpy(pto, pti, len);
-			pti += len;
-			pto += len;
+			if ((skip = skip_all_vt102_codes(pti)))
+			{
+				memcpy(pto, pti, skip);
+				pti += skip;
+				pto += skip;
+			}
 		}
 
 		if (*pti)
@@ -658,16 +716,18 @@ void strip_non_vt102_codes(char *str, char *buf)
 char *strip_vt102_strstr(char *str, char *buf, int *len)
 { 
 	char *pti, *ptm, *pts;
-
-	push_call("strip_vt102_strstr(%p,%p,%p)",str,buf,len);
+	int skip;
 
 	pts = str;
 
 	while (*pts)
 	{
-		while (skip_vt102_codes(pts))
+		if ((unsigned char) *pts < 32 || *pts == 127)
 		{
-			pts += skip_vt102_codes(pts);
+			if ((skip = skip_all_vt102_codes(pts)))
+			{
+				pts += skip;
+			}
 		}
 
 		pti = pts;
@@ -686,18 +746,19 @@ char *strip_vt102_strstr(char *str, char *buf, int *len)
 				{
 					*len = pti - pts;
 				}
-				pop_call();
 				return pts;
 			}
 
-			while (skip_vt102_codes(pti))
+			if ((unsigned char) *pti < 32 || *pti == 127)
 			{
-				pti += skip_vt102_codes(pti);
+				if ((skip = skip_all_vt102_codes(pti)))
+				{
+					pti += skip;
+				}
 			}
 		}
 		pts++;
 	}
-	pop_call();
 	return NULL;
 }
 
@@ -1008,38 +1069,38 @@ void get_color_codes(char *old, char *str, char *buf, int flags)
 int strip_vt102_strlen(struct session *ses, char *str)
 {
 	char *pti;
-	int size, width, str_len;
-	
-	str_len = 0;
+	int width, len;
 
 	pti = str;
+	len = 0;
 
 	while (*pti)
 	{
-		size = skip_vt102_codes(pti);
-
-		if (size == 0)
+		if ((unsigned char) *pti < 32 || *pti == 127)
 		{
-/*			if (*pti == '\t')
-			{
-				width = ses->tab_width - str_len % ses->tab_width;
-				size  = 1;
-			}
-			else
-*/
+			pti += skip_all_vt102_codes(pti);
+		}
+
+		if (*pti)
+		{
+//			if (*pti == '\t')
+//			{
+//				width = ses->tab_width - str_len % ses->tab_width;
+//				size  = 1;
+//			}
+
 			if (HAS_BIT(ses->charset, CHARSET_FLAG_UTF8) && is_utf8_head(pti))
 			{
-				size = get_utf8_width(pti, &width, NULL);
+				pti += get_utf8_width(pti, &width, NULL);
 			}
 			else
 			{
-				size = get_ascii_width(pti, &width);
+				pti += get_ascii_width(pti, &width);
 			}
-			str_len += width;
+			len += width;
 		}
-		pti += size;
 	}
-	return str_len;
+	return len;
 }
 
 // outdated
@@ -1055,16 +1116,16 @@ int strip_color_strlen(struct session *ses, char *str)
 
 int interpret_vt102_codes(struct session *ses, char *str, int real)
 {
-	char *data = str_alloc_stack(0);
+	char *data = str + 2;
 	int skip = 0;
 
 	switch (str[skip])
 	{
-		case   8:
+		case  8:
 			ses->cur_col = UMAX(1, ses->cur_col - 1);
 			return TRUE;
 
-		case  27:   /* ESC */
+		case 27:   /* ESC */
 			break;
 
 		case 11:    /* VT  */
@@ -1236,8 +1297,6 @@ int interpret_vt102_codes(struct session *ses, char *str, int real)
 				return FALSE;
 
 			default:
-				data[skip - 2] = str[skip];
-				data[skip - 1] = 0;
 				break;
 		}
 

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -748,15 +737,18 @@ void string_to_font(struct session *ses, long long flags, char *in, char *out)
 
 	while (*pti)
 	{
-		skip = skip_vt102_codes(pti);
+		skip = skip_all_vt102_codes(pti);
 
 		if (skip)
 		{
 			pto += sprintf(pto, "%.*s", skip, pti);
 
 			pti += skip;
-			
-			continue;
+
+			if (*pti == 0)
+			{
+				break;
+			}
 		}
 
 		if (*pti >= 32)
@@ -1430,7 +1422,7 @@ DO_DRAW(draw_bot_side)
 	{
 		goto_pos(ses, bot_row, top_col);
 
-		print_stdout(bot_row, top_col, "%s", arg);
+		puts_stdout(bot_row, top_col, arg, TRUE);
 	}
 }
 
@@ -1624,7 +1616,7 @@ DO_DRAW(draw_line_horizontal)
 	{
 		goto_pos(ses, top_row, top_col);
 
-		print_stdout(top_row, top_col, "%s", line);
+		puts_stdout(top_row, top_col, line, TRUE);
 	}
 }
 
@@ -1918,7 +1910,6 @@ DO_DRAW(draw_rain)
 
 	arg = get_arg_in_braces(ses, arg, arg1, GET_ONE);
 
-
 	if (!valid_variable(ses, arg1))
 	{
 		show_error(ses, LIST_COMMAND, "#SYNTAX: #DRAW <COLOR> RAIN %d %d %d %d <VARIABLE> [SPAWN] [FADE] [LEGEND]", top_row, top_col, bot_row, bot_col);
@@ -1930,7 +1921,7 @@ DO_DRAW(draw_rain)
 
 	if (node == NULL || node->root == NULL)
 	{
-		node = set_nest_node(ses->list[LIST_VARIABLE], arg1, "{0}{}");
+		node = set_nest_node_ses(ses, arg1, "{0}{}");
 	}
 
 	arg = get_arg_in_braces(ses, arg, arg1, GET_ONE);
@@ -2028,7 +2019,7 @@ DO_DRAW(draw_rain)
 
 					goto_pos(ses, top_row + node->root->list[col]->val16[1], top_col + col);
 
-					print_stdout(0, 0, "%s", arg3);
+					puts_stdout(0, 0, arg3, TRUE);
 
 					continue;
 				}
@@ -2094,7 +2085,7 @@ DO_DRAW(draw_rain)
 
 				substitute(ses, arg2, arg3, SUB_COL);
 
-				print_stdout(0, 0, "%s", arg3);
+				puts_stdout(0, 0, arg3, TRUE);
 
 				row += size;
 			}
@@ -2120,21 +2111,19 @@ DO_DRAW(draw_rain)
 				{
 					sprintf(arg2, "%s ", dim_color_code(ses, code, node->root->list[col]->val16[0] - cnt));
 					substitute(ses, arg2, arg3, SUB_COL);
-					print_stdout(0, 0, "%s", arg3);
-
-					print_stdout(0, 0, " ");
+					puts_stdout(0, 0, arg3, TRUE);
 				}
 				else if (node->root->list[col]->val16[0] - cnt < 0)
 				{
 					snprintf(arg2, BUFFER_SIZE, "%s%.*s", fuzzy_color_code(ses, code), size, &node->root->list[col]->arg2[row]);
 					substitute(ses, arg2, arg3, SUB_COL);
-					print_stdout(0, 0, "%s", arg3);
+					puts_stdout(0, 0, arg3, TRUE);
 				}
 				else
 				{
 					snprintf(arg2, BUFFER_SIZE, "%s%.*s", dim_color_code(ses, code, node->root->list[col]->val16[0] - cnt), size, &node->root->list[col]->arg2[row]);
 					substitute(ses, arg2, arg3, SUB_COL);
-					print_stdout(0, 0, "%s", arg3);
+					puts_stdout(0, 0, arg3, TRUE);
 				}
 
 				row += size;
@@ -2150,7 +2139,7 @@ DO_DRAW(draw_rain)
 		}
 		else
 		{
-			tintin_printf2(ses, "debug: problemo");
+			tintin_printf2(ses, "debug rain: problemo");
 		}
 	}
 }
@@ -2735,7 +2724,7 @@ DO_DRAW(draw_top_side)
 	{
 		goto_pos(ses, top_row, top_col);
 
-		print_stdout(top_row, top_col, "%s", arg);
+		puts_stdout(top_row, top_col, arg, TRUE);
 	}
 }
 

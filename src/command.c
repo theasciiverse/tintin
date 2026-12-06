@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -120,15 +109,6 @@ DO_COMMAND(do_commands)
 void init_commands()
 {
 	int index, ref;
-
-	for (index = 1 ; *command_table[index].name ; index++)
-	{
-		if (strcmp(command_table[index - 1].name, command_table[index].name) > 0)
-		{
-			print_stdout(0, 0, "\e[1;31minit_tintin() unsorted command table %s vs %s.", command_table[index - 1].name, command_table[index].name);
-			exit(1);
-		}
-	}
 
 	for (ref = 0 ; ref < 32 ; ref++)
 	{
@@ -245,6 +225,7 @@ extern DO_COMMAND(do_system);
 extern DO_COMMAND(do_tab);
 extern DO_COMMAND(do_textin);
 extern DO_COMMAND(do_tick);
+//extern DO_COMMAND(do_un);
 extern DO_COMMAND(do_unaction);
 extern DO_COMMAND(do_unalias);
 extern DO_COMMAND(do_unbutton);
@@ -330,7 +311,7 @@ struct command_type command_table[] =
 	{    "scan",              do_scan,              2, TOKEN_TYPE_COMMAND },
 	{    "screen",            do_screen,            2, TOKEN_TYPE_COMMAND },
 	{    "script",            do_script,            2, TOKEN_TYPE_COMMAND },
-	{    "send",              do_send,              1, TOKEN_TYPE_COMMAND },
+	{    "send",              do_send,              2, TOKEN_TYPE_COMMAND },
 	{    "session",           do_session,           1, TOKEN_TYPE_COMMAND },
 	{    "showme",            do_showme,            3, TOKEN_TYPE_COMMAND },
 	{    "snoop",             do_snoop,             2, TOKEN_TYPE_COMMAND },
@@ -343,6 +324,7 @@ struct command_type command_table[] =
 	{    "test",              do_test,              3, TOKEN_TYPE_COMMAND },
 	{    "textin",            do_textin,            2, TOKEN_TYPE_COMMAND },
 	{    "ticker",            do_tick,              3, TOKEN_TYPE_COMMAND },
+//	{    "un",                do_un,                2, TOKEN_TYPE_COMMAND },
 	{    "unaction",          do_unaction,          0, TOKEN_TYPE_COMMAND },
 	{    "unalias",           do_unalias,           0, TOKEN_TYPE_COMMAND },
 	{    "unbutton",          do_unbutton,          0, TOKEN_TYPE_COMMAND },
@@ -360,7 +342,7 @@ struct command_type command_table[] =
 	{    "untab",             do_untab,             0, TOKEN_TYPE_COMMAND },
 	{    "unticker",          do_untick,            0, TOKEN_TYPE_COMMAND },
 	{    "unvariable",        do_unvariable,        1, TOKEN_TYPE_COMMAND },
-	{    "variable",          do_variable,          1, TOKEN_TYPE_COMMAND },
+	{    "variable",          do_variable,          2, TOKEN_TYPE_COMMAND },
 	{    "while",             do_nop,               0, TOKEN_TYPE_WHILE   },
 	{    "write",             do_write,             2, TOKEN_TYPE_COMMAND },
 	{    "zap",               do_zap,               1, TOKEN_TYPE_COMMAND },

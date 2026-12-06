@@ -1,7 +1,100 @@
+- check that block exit flag works
+
+- better handling of the mintty escape key setting
+
+- #format %L does not sub vars, check similar issues as well, maybe use str_len_str
+
+- Look into #format %P that strips escapes, make %p strip trailing spaces and color codes.
+
+- warn when using $var[+ with a non number ?
+
+- Make %c greedy, consider %C option that also grabs spaces.
+
+- Look into integrating #regex into #switch as a #case alternative
+
+- Take a closer look at utility of CATCH RECEIVED PROMPT
+
+- Add universal time formatting support.
+
+- report stray tabs / spaces in script files
+
+- look into .map .tin security failing
+
+- finish color_table_alpha
+
+- fix #class assign subbing funvars
+
+- add #list <list> move <old index> <new index>
+
+- mark up/down fog exits in the right color
+
+- document %% $$ @@ && ** 
+
+- Look into error 38.1
+
+- ztes
+
+- Fix up #dict
+
+- Look into static strlen handling in check_one_line
+
+- Look into Greptile
+
+- https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md#adding-a-language
+
+- Look into compactness of #highlight color replacements
+
+- Double check that MTH frees MSDP data on session close
+
+- use binary search for get_color_names()
+
+- More thorough SGA checking for omitting \n in prompt handling. Needs to also have echo off.
+
+- Add #info landmarks save
+
+- Add #command <cmd> on/off
+
+- Add #config sandox
+
+- Add global variables
+
+- Add file handler to deal with global file access and file restriction for sandbox
+
+
+- Add MSLP #port example for debugging
+
+- See about having #sleep mimic nested delays
+
+- Some package repositories have ancient versions, so best to remove from
+  install instructions.
+
+- Add 1..1000 support to #map list distance
+
+- Check if #history is excluded large command inputs
+
+- Look into #map list resetting #map find path highlighting, and possibly
+  some bug that causes unwanted resets as well.
+
+- look into gui.h doing stuff in the background on screen resize while connected
+
 - Figure out how to deal with large images and packet fragmentation
   eden-test.rpgframework.de 4000
 
+- Add pcre precompilation to #replace
+
+- Look into passive support for kitty images
+
+- Look into lnav for log viewing improvements
+
 - #snoop scroll malfunctions if inputregion is changed (should be fixed)
+
+- add // comment support for command files
+
+- look into windows terminal scrollwheel bug with #split 1 1 auto scroll
+
+- add "logging" helpfile
+
+- Add a method to more easily have two competing actions in two classes.
 
 #screen scroll 1 1 20 50
 #screen input 22 1 22 50

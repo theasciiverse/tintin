@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -135,7 +123,7 @@ DO_COMMAND(do_nop)
 	return ses;
 }
 
-
+/*
 DO_COMMAND(do_send)
 {
 	push_call("do_send(%p,%p)",ses,arg);
@@ -147,128 +135,237 @@ DO_COMMAND(do_send)
 	pop_call();
 	return ses;
 }
+*/
+
+DO_COMMAND(do_send)
+{
+	arg = sub_arg_in_braces(ses, arg, arg1, GET_ALL, SUB_VAR|SUB_FUN);
+
+	arg = space_out(arg);
+
+	if (*arg)
+	{
+		show_message(ses, LIST_COMMAND, "#WARNING: #SEND {%s} (%s): THE SEND COMMAND SHOULD NOT HAVE A SECOND ARGUMENT.", arg1, arg);
+	}
+	write_mud(ses, arg1, SUB_ESC|SUB_EOL);
+
+	return ses;
+/*
+	result = arg2;
+
+	format_string(ses, arg1, arg, arg2);
+
+	write_mud(ses, arg2, SUB_ESC|SUB_EOL);
+
+	return ses;
+*/
+}
 
 DO_COMMAND(do_test)
 {
 	arg = sub_arg_in_braces(ses, arg, arg1, GET_ONE, SUB_VAR|SUB_FUN);
 
-	if (!strcmp(arg1, "pointers"))
+	switch (*arg1 % 32)
 	{
-		char data = 'X';
-		char *test = &data;
-		unsigned long int index = (unsigned long int) test;
-
-		printf("data %c index %lu test %c\n", data, index, *test);
-
-		test = 0;
-
-		printf("data %c index %lu test %c\n", data, index, test[index]);
-	}
-
-	if (!strcmp(arg1, "gmcp"))
-	{
-		execute(ses, "%s", "#event {IAC SB GMCP} {#var {%0} {%1};#line debug #var {%0}}");
-
-		test_gmcp(ses, "Char.Defences.List [ { \"name\": \"boar tattoo\", \"desc\": \"boar tattoo\" }, { \"name\": \"moss tattoo\", \"desc\": \"moss tattoo\" } ]");
-
-		test_gmcp(ses, "MG.room.info { \"exits\": [ ], \"short\": \"Dschungel.\", \"id\": \"1\"}");
-
-		test_gmcp(ses, "char.combat_immunity {\"combat_immunity\": \"a tame dragon is immune to your attack\"}");
-
-		test_gmcp(ses, "room.info { \"num\": 5922, \"name\": \"At the entrance of the park\", \"zone\": \"zoo\", \"terrain\": \"city\", \"exits\": { \"e\": 5920, \"s\": 5916, \"w\": 12611 }, \"coord\": { \"id\": 0, \"x\": 37, \"y\": 19, \"cont\": 0 } }");
-	}
-
-	if (!strcmp(arg1, "bla"))
-	{
-		int a = 1;
-		int b = 0;
-		int c = a / b;
-
-		printf("%d", c);
-
-		tintin_printf(ses, "len: %d", strip_color_strlen(ses, arg));
-//		tintin_printf(ses, "<118>\ufffd", arg2);
-	}
-
-	if (!strcmp(arg1, "rain"))
-	{
-		strcpy(arg2, "9");
-		strcpy(arg3, "<f3c3>");
-		strcpy(arg1, "1 9");
-
-		if (is_digit(arg[0]))
-		{
-			sprintf(arg2, "%d", (arg[0] - '0') * (arg[0] - '0'));
-
-			if ((is_hex(arg[1]) && is_hex(arg[2]) && is_hex(arg[3])) || (arg[1] == '?' && arg[2] == '?' && arg[3] == '?'))
+		case CTRL_B:
+			if (!strcmp(arg1, "bla"))
 			{
-				sprintf(arg3, "<f%c%c%c>", arg[1], arg[2], arg[3]);
+				long long start, end, flag = 0;
 
-				if (is_digit(arg[4]) && is_digit(arg[5]))
+				start = utime();
+
+				for (int x = 0 ; x < 1000000 ; x++)
 				{
-					sprintf(arg1, "%f %d %s", (arg[4] - '0') * (arg[4] - '0') / 10.0, (arg[5] - '0') * (arg[5] - '0'), &arg[6]);
+					for (int i = 0 ; i < 256 ; i++)
+					{
+						flag += mask_table[i];
+					}
+				}
+				end = utime();
+
+				tintin_printf2(ses, "mask: %lld time: %lld", flag, end - start);
+
+				for (int i = 0; i < 256 ; i++)
+				{
+					char j = i;
+					tintin_printf2(ses, "%3d  %1c:  %lld", i, i, mask_table[(unsigned char) j]);
 				}
 			}
-		}
-		command(gtd->ses, do_line, "quiet {#event {RECEIVED KEYPRESS} {#end \\};#screen cursor hide;#screen clear all;#event {SECOND} #loop 0 %s cnt #delay {$cnt / (1.0+%s)} #draw %s rain 1 1 -1 -1 rain %s}", arg2, arg2, arg3, arg1);
+			if (!strcmp(arg1, "bli"))
+			{
+				struct listroot *root = ses->list[LIST_HISTORY];
+				struct listnode *node;
+				int i, match = 0;
+				long long start, end;
 
-		return ses;
-	}
+				start = utime();
 
-	if (!strcmp(arg1, "gui"))
-	{
-		char data[BUFFER_SIZE];
-		FILE *file;
-		size_t len;
+				node = create_regex_node(ses, "bla%*", "", "", "");
 
-		strcpy(data, tt_gui);
+				for (i = 0 ; i < root->used ; i++)
+				{
+#if 1
+					if (HAS_BIT(root->list[i]->mask, node->mask) != node->mask)
+					{
+						continue;
+					}
+#endif
+#if 1
+					if (pcre2_match(node->regex, (PCRE2_SPTR) root->list[i]->arg1, str_len(root->list[i]->arg1), 0, 0, gtd->match_data, gtd->match_context) > 0)
+					{
+						match++;
+					}
+#else
+					if (find(gtd->ses, root->list[i]->arg1, "bla", SUB_NONE, REGEX_FLAG_NONE))
+					{
+						match++;
+					}
+#endif
+				}
+				delete_regex_node(node);
 
-		len = strlen(data);
+				end = utime();
 
-		file = fmemopen(data, len, "r");
+				tintin_printf2(ses, "matched: %d time: %lld", match, end - start);
+			}
+			break;
 
-		gtd->level->quiet++;
+		case CTRL_G:
+			if (!strcmp(arg1, "gui"))
+			{
+				char data[BUFFER_SIZE];
+				FILE *file;
+				size_t len;
 
-		ses = read_file(ses, file, "tt_gui.h");
+				strcpy(data, tt_gui);
 
-		gtd->level->quiet--;
+				len = strlen(data);
 
-		fclose(file);
+				file = fmemopen(data, len, "r");
 
-		return ses;
-	}
+				gtd->level->quiet++;
 
-	if (!strcmp(arg1, "regex"))
-	{
-		char data[BUFFER_SIZE];
-		FILE *file;
-		size_t len;
+				ses = read_file(ses, file, "tt_gui.h");
 
-		strcpy(data, tt_regex);
+				gtd->level->quiet--;
 
-		len = strlen(data);
+				fclose(file);
+			}
+			else if (!strcmp(arg1, "gmcp"))
+			{
+				execute(ses, "%s", "#event {IAC SB GMCP} {#var {%0} {%1};#line debug #var {%0}}");
 
-		file = fmemopen(data, len, "r");
+				test_gmcp(ses, "Char.Debug {\"a\":\"x\\\\\",\"b\":\"end\"}");
 
-		gtd->level->quiet++;
+				test_gmcp(ses, "Char.Defences.List [ { \"name\": \"boar tattoo\", \"desc\": \"boar tattoo\" }, { \"name\": \"moss tattoo\", \"desc\": \"moss tattoo\" } ]");
 
-		ses = read_file(ses, file, "tt_regex.h");
+				test_gmcp(ses, "MG.room.info { \"exits\": [ ], \"short\": \"Dschungel.\", \"id\": \"1\"}");
 
-		gtd->level->quiet--;
+				test_gmcp(ses, "char.combat_immunity {\"combat_immunity\": \"a tame dragon is immune to your attack\"}");
 
-		fclose(file);
+				test_gmcp(ses, "room.info { \"num\": 5922, \"name\": \"At the entrance of the park\", \"zone\": \"zoo\", \"terrain\": \"city\", \"exits\": { \"e\": 5920, \"s\": 5916, \"w\": 12611 }, \"coord\": { \"id\": 0, \"x\": 37, \"y\": 19, \"cont\": 0 } }");
+			}
+			break;
 
-		return ses;
+		case CTRL_P:
+			if (!strcmp(arg1, "pack"))
+			{
+				command(gtd->ses, do_line, "ignore {variables;functions} #scan file validate {#format valid[z64] {%%+64z} {&0}}", arg1, arg2, arg3, arg4);
+				command(gtd->ses, do_line, "ignore {#log remove validate.h;#line sub var #line logverbatim validate.h {char *tt_valid = \"$valid[z64]\";}}", arg1, arg2, arg3, arg4);
+			}
+			else if (!strcmp(arg1, "prompt"))
+			{
+				SET_BIT(ses->telopts, TELOPT_FLAG_PROMPT);
+				SET_BIT(ses->config_flags, CONFIG_FLAG_AUTOPROMPT);
+			}
+			break;
 
-	}
+		case CTRL_R:
+			if (!strcmp(arg1, "rain"))
+			{
+				strcpy(arg2, "9");
+				strcpy(arg3, "<f3c3>");
+				strcpy(arg1, "1 9");
 
-	if (!strcmp(arg1, "prompt"))
-	{
-		SET_BIT(ses->telopts, TELOPT_FLAG_PROMPT);
-		SET_BIT(ses->config_flags, CONFIG_FLAG_AUTOPROMPT);
+				if (is_digit(arg[0]))
+				{
+					sprintf(arg2, "%d", (arg[0] - '0') * (arg[0] - '0'));
 
-		return ses;
+					if ((is_hex(arg[1]) && is_hex(arg[2]) && is_hex(arg[3])) || (arg[1] == '?' && arg[2] == '?' && arg[3] == '?'))
+					{
+						sprintf(arg3, "<f%c%c%c>", arg[1], arg[2], arg[3]);
+
+						if (is_digit(arg[4]) && is_digit(arg[5]))
+						{
+							sprintf(arg1, "%f %d %s", (arg[4] - '0') * (arg[4] - '0') / 10.0, (arg[5] - '0') * (arg[5] - '0'), &arg[6]);
+						}
+					}
+				}
+				command(gtd->ses, do_line, "quiet {#event {RECEIVED KEYPRESS} {#end \\};#screen cursor hide;#screen clear all;#event {SECOND} #loop 0 %s cnt #delay {$cnt / (1.0+%s)} #draw %s rain 1 1 -1 -1 rain %s}", arg2, arg2, arg3, arg1);
+			}
+			else if (!strcmp(arg1, "regex"))
+			{
+				char data[BUFFER_SIZE];
+				FILE *file;
+				size_t len;
+
+				strcpy(data, tt_regex);
+
+				len = strlen(data);
+
+				file = fmemopen(data, len, "r");
+
+				gtd->level->quiet++;
+
+				ses = read_file(ses, file, "tt_regex.h");
+
+				gtd->level->quiet--;
+
+				fclose(file);
+
+				return ses;
+
+			}
+			break;
+
+		case CTRL_U:
+			if (!strcmp(arg1, "unpack"))
+			{
+				command(gtd->ses, do_line, "quiet {#scan file validate.h {#var c {&0}};#replace c {^char *tt_valid = \"%%a\";$} {&1};#format v %%+64Z {$c};#log remove validate.tin;#line sub var #line logverbatim validate.tin {$v};#system chmod 764 validate.tin}", arg1, arg2, arg3, arg4);
+			}
+			break;
+
+		case CTRL_V:
+			if (!strcmp(arg1, "validate"))
+			{
+				FILE *file;
+				size_t len;
+
+				validate();
+
+				gtd->level->quiet++;
+
+				command(ses, do_line, "quiet {#kill;#scan file validate.h {#var c {&0}};#replace c {^char *tt_valid = \"%%a\";$} {&1};#format {a} %%+64Z {$c}}", arg1, arg2, arg3, arg4);
+
+				file = open_memstream(&arg, (size_t *) &len);
+
+				fprintf(file, "%s", ses->list[LIST_VARIABLE]->list[0]->arg2);
+
+				fclose(file);
+
+				command(ses, do_line, "quiet {#unvar {a} {c};#var yml 1}", arg1, arg2, arg3, arg4);
+
+				file = fmemopen(arg, len, "r");
+
+				read_file(ses, file, arg1);
+
+				fclose(file);
+
+				free(arg);
+
+				gtd->level->quiet--;
+			}
+			break;
 	}
 	return ses;
 }
-

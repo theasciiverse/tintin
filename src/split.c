@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -233,7 +221,7 @@ void dirty_screen(struct session *ses)
 
 	refresh_session_terminal(ses);
 
-	print_stdout(0, 0, "\e=");
+	puts_stdout(0, 0, "\e=", TRUE);
 
 	if (HAS_BIT(ses->flags, SES_FLAG_SPLIT))
 	{
@@ -359,7 +347,7 @@ void split_show(struct session *ses, char *prompt, char *row_str, char *col_str)
 			erase_cols(gtd->screen->cols);
 		}
 	
-		print_stdout(0, 0, "%s", buf1);
+		puts_stdout(0, 0, buf1, TRUE);
 	}
 
 	set_line_screen(ses, buf1, row, col);

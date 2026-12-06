@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -381,27 +370,28 @@ int delete_nest_node_with_wild(struct listroot *root, char *variable)
 }
 
 
-// Return the number of indices of a node.
+// Return the number of indices of a node
 
 int get_nest_size(struct listroot *root, char *variable)
 {
 	char name[BUFFER_SIZE], *arg;
+	struct listnode *node;
 	int index, count;
+
 	arg = get_arg_to_brackets(root->ses, variable, name);
 
 	if (!strcmp(arg, "[]"))
 	{
 		if (*name == 0)
 		{
-			return root->used + 1;
+			return root->used;
 		}
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node && node->root == NULL)
 		{
-			if (search_node_list(root, name))
-			{
-				return 1;
-			}
+			return 0;
 		}
 	}
 
@@ -414,148 +404,54 @@ int get_nest_size(struct listroot *root, char *variable)
 	{
 		// Handle regex queries
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node == NULL)
 		{
-			if (search_node_list(root, name) == NULL)
+			if (tintin_regex_check(root->ses, name))
 			{
-				if (tintin_regexp_check(root->ses, name))
+				for (index = count = 0 ; index < root->used ; index++)
 				{
-					for (index = count = 0 ; index < root->used ; index++)
+					if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
 					{
-						if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
-						{
-							count++;
-						}
-					}
-					return count + 1;
-				}
-				else if (strstr(name, "..") && is_math(root->ses, name))
-				{
-					int min, max, range;
-
-					if (root->used)
-					{
-						range = get_ellipsis(root->ses, root->used, name, &min, &max);
-
-
-						return range + 1;
-					}
-					else
-					{
-						return 1;
+						count++;
 					}
 				}
-				else
-				{
-					return 0;
-				}
+				return count;
 			}
+			else if (strstr(name, "..") && is_math(root->ses, name))
+			{
+				int min, max, range;
+
+				if (root->used)
+				{
+					range = get_ellipsis(root->ses, root->used, name, &min, &max);
+
+					return range;
+				}
+				return 0;
+			}
+			return -1;
 		}
 
-		root = search_nest_root(root, name);
+		root = node->root;
 
 		if (root)
 		{
 			if (!strcmp(arg, "[]"))
 			{
-				return root->used + 1;
+				return root->used;
 			}
 			arg = get_arg_in_brackets(root->ses, arg, name);
 		}
 	}
-
-	return 0;
-}
-
-int get_nest_size_index(struct listroot *root, char *variable, char **result)
-{
-	char name[BUFFER_SIZE], *arg;
-	int index, count;
-
-	arg = get_arg_to_brackets(root->ses, variable, name);
-
-	str_cpy(result, "");
-
-	if (!strcmp(arg, "[]"))
-	{
-		if (*name == 0)
-		{
-			return root->used + 1;
-		}
-
-		if (search_nest_root(root, name) == NULL)
-		{
-			if (search_node_list(root, name))
-			{
-				return 1;
-			}
-		}
-	}
-
-	if (*name == 0)
-	{
-		arg = get_arg_in_brackets(root->ses, arg, name);
-	}
-
-	while (root && *name)
-	{
-		// Handle regex queries
-
-		if (search_nest_root(root, name) == NULL)
-		{
-			if (search_node_list(root, name) == NULL)
-			{
-				if (tintin_regexp_check(root->ses, name))
-				{
-					for (index = count = 0 ; index < root->used ; index++)
-					{
-						if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
-						{
-							count++;
-						}
-					}
-					return count + 1;
-				}
-				else if (strstr(name, "..") && is_math(root->ses, name))
-				{
-					int min, max, range;
-
-					if (root->used)
-					{
-						range = get_ellipsis(root->ses, root->used, name, &min, &max);
-
-						return range + 1;
-					}
-					else
-					{
-						return 1;
-					}
-				}
-				else
-				{
-					return 0;
-				}
-			}
-		}
-
-		root = search_nest_root(root, name);
-
-		if (root)
-		{
-			if (!strcmp(arg, "[]"))
-			{
-				return root->used + 1;
-			}
-			arg = get_arg_in_brackets(root->ses, arg, name);
-		}
-	}
-
-	return 0;
+	return -1;
 }
 
 int get_nest_size_key(struct listroot *root, char *variable, char **result)
 {
 	char name[BUFFER_SIZE], *arg;
+	struct listnode *node;
 	int index, count;
 
 	arg = get_arg_to_brackets(root->ses, variable, name);
@@ -570,15 +466,14 @@ int get_nest_size_key(struct listroot *root, char *variable, char **result)
 			{
 				str_cat_printf(result, "{%s}", root->list[index]->arg1);
 			}
-			return root->used + 1;
+			return root->used;
 		}
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node && node->root == NULL)
 		{
-			if (search_node_list(root, name))
-			{
-				return 1;
-			}
+			return 0;
 		}
 	}
 
@@ -591,60 +486,53 @@ int get_nest_size_key(struct listroot *root, char *variable, char **result)
 	{
 		// Handle regex queries
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node == NULL)
 		{
-			if (search_node_list(root, name) == NULL)
+			if (tintin_regex_check(root->ses, name))
 			{
-				if (tintin_regexp_check(root->ses, name))
+				for (index = count = 0 ; index < root->used ; index++)
 				{
-					for (index = count = 0 ; index < root->used ; index++)
+					if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
 					{
-						if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
-						{
-							str_cat_printf(result, "{%s}", root->list[index]->arg1);
-							count++;
-						}
+						str_cat_printf(result, "{%s}", root->list[index]->arg1);
+						count++;
 					}
-					return count + 1;
 				}
-				else if (strstr(name, "..") && is_math(root->ses, name))
+				return count;
+			}
+
+			if (strstr(name, "..") && is_math(root->ses, name))
+			{
+				int min, max, range;
+
+				if (root->used)
 				{
-					int min, max, range;
+					range = get_ellipsis(root->ses, root->used, name, &min, &max);
 
-					if (root->used)
+					if (min < max)
 					{
-						range = get_ellipsis(root->ses, root->used, name, &min, &max);
-
-//						tintin_printf2(root->ses, "debug: %d %d %d\n", min, max, range);
-
-						if (min < max)
+						while (min <= max)
 						{
-							while (min <= max)
-							{
-								str_cat_printf(result, "{%s}", root->list[min++]->arg1);
-							}
+							str_cat_printf(result, "{%s}", root->list[min++]->arg1);
 						}
-						else
-						{
-							while (min >= max)
-							{
-								str_cat_printf(result, "{%s}", root->list[min--]->arg1);
-							}
-						}
-						return range + 1;
 					}
 					else
 					{
-						return 1;
+						while (min >= max)
+						{
+							str_cat_printf(result, "{%s}", root->list[min--]->arg1);
+						}
 					}
+					return range;
 				}
-				else
-				{
-					return 0;
-				}
+				return 0;
 			}
+			return -1;
 		}
-		root = search_nest_root(root, name);
+
+		root = node->root;
 
 		if (root)
 		{
@@ -654,18 +542,18 @@ int get_nest_size_key(struct listroot *root, char *variable, char **result)
 				{
 					str_cat_printf(result, "{%s}", root->list[index]->arg1);
 				}
-				return root->used + 1;
+				return root->used;
 			}
 			arg = get_arg_in_brackets(root->ses, arg, name);
 		}
 	}
-
-	return 0;
+	return -1;
 }
 
 int get_nest_size_val(struct listroot *root, char *variable, char **result)
 {
 	char name[BUFFER_SIZE], *arg;
+	struct listnode *node;
 	int index, count;
 
 	arg = get_arg_to_brackets(root->ses, variable, name);
@@ -678,18 +566,16 @@ int get_nest_size_val(struct listroot *root, char *variable, char **result)
 		{
 			for (index = 0 ; index < root->used ; index++)
 			{
-				show_nest_node(root->list[index], result, FALSE); // behaves like strcat
-//				str_cat_printf(result, "{%s}", root->list[index]->arg2);
+				show_nest_node(root->list[index], result, FALSE); // will cat vals to result
 			}
-			return root->used + 1;
+			return root->used;
 		}
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node && node->root == NULL)
 		{
-			if (search_node_list(root, name))
-			{
-				return 1;
-			}
+			return 0;
 		}
 	}
 
@@ -702,59 +588,53 @@ int get_nest_size_val(struct listroot *root, char *variable, char **result)
 	{
 		// Handle regex queries
 
-		if (search_nest_root(root, name) == NULL)
+		node = search_node_list(root, name);
+
+		if (node == NULL)
 		{
-			if (search_node_list(root, name) == NULL)
+			if (tintin_regex_check(root->ses, name))
 			{
-				if (tintin_regexp_check(root->ses, name))
+				for (index = count = 0 ; index < root->used ; index++)
 				{
-					for (index = count = 0 ; index < root->used ; index++)
+					if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
 					{
-						if (match(root->ses, root->list[index]->arg1, name, SUB_NONE))
-						{
-							show_nest_node(root->list[index], result, FALSE); // behaves like strcat
-							count++;
-						}
+						show_nest_node(root->list[index], result, FALSE); // will cat vals to result
+						count++;
 					}
-					return count + 1;
 				}
-				else if (strstr(name, "..") && is_math(root->ses, name))
+				return count;
+			}
+
+			if (strstr(name, "..") && is_math(root->ses, name))
+			{
+				int min, max, range;
+
+				if (root->used)
 				{
-					int min, max, range;
+					range = get_ellipsis(root->ses, root->used, name, &min, &max);
 
-					if (root->used)
+					if (min < max)
 					{
-						range = get_ellipsis(root->ses, root->used, name, &min, &max);
-
-						if (min < max)
+						while (min <= max)
 						{
-							while (min <= max)
-							{
-								show_nest_node(root->list[min++], result, FALSE);
-							}
+							show_nest_node(root->list[min++], result, FALSE);
 						}
-						else
-						{
-							while (min >= max)
-							{
-								show_nest_node(root->list[min--], result, FALSE);
-							}
-						}
-						return range + 1;
 					}
 					else
 					{
-						return 1;
+						while (min >= max)
+						{
+							show_nest_node(root->list[min--], result, FALSE);
+						}
 					}
+					return range;
 				}
-				else
-				{
-					return 0;
-				}
+				return 0;
 			}
+			return -1;
 		}
 
-		root = search_nest_root(root, name);
+		root = node->root;
 
 		if (root)
 		{
@@ -762,16 +642,14 @@ int get_nest_size_val(struct listroot *root, char *variable, char **result)
 			{
 				for (index = 0 ; index < root->used ; index++)
 				{
-					show_nest_node(root->list[index], result, FALSE); // behaves like strcat
-//					str_cat_printf(result, "{%s}", root->list[index]->arg2);
+					show_nest_node(root->list[index], result, FALSE); // will cat vals to result
 				}
-				return root->used + 1;
+				return root->used;
 			}
 			arg = get_arg_in_brackets(root->ses, arg, name);
 		}
 	}
-
-	return 0;
+	return -1;
 }
 
 struct listnode *get_nest_node_key(struct listroot *root, char *variable, char **result, int def)
@@ -781,7 +659,7 @@ struct listnode *get_nest_node_key(struct listroot *root, char *variable, char *
 
 	size = get_nest_size_key(root, variable, result); // will copy keys to result
 
-	if (size)
+	if (size >= 0)
 	{
 		return NULL;
 	}
@@ -817,9 +695,9 @@ struct listnode *get_nest_node_val(struct listroot *root, char *variable, char *
 	struct listnode *node;
 	int size;
 
-	size = get_nest_size_val(root, variable, result);
+	size = get_nest_size_val(root, variable, result); // will copy keys to result
 
-	if (size)
+	if (size >= 0)
 	{
 		return NULL;
 	}
@@ -855,11 +733,11 @@ int get_nest_index(struct listroot *root, char *variable, char **result, int def
 	struct listnode *node;
 	int index, size;
 
-	size = get_nest_size_index(root, variable, result);
+	size = get_nest_size(root, variable);
 
-	if (size)
+	if (size >= 0)
 	{
-		str_cpy_printf(result, "%d", size - 1);
+		str_cpy_printf(result, "%d", size);
 
 		return -1;
 	}
@@ -1251,33 +1129,24 @@ struct listnode *add_nest_node_ses(struct session *ses, char *arg1, char *format
 }
 
 
-struct listnode *set_nest_node(struct listroot *root, char *arg1, char *format, ...)
+struct listnode *set_nest_node(struct listroot *root, char *var, char *val)
 {
 	struct listroot *base;
 	struct listnode *node;
-	char *arg, *arg2, name[BUFFER_SIZE];
-	va_list args;
+	char *arg, key[BUFFER_SIZE];
 
-	push_call("set_nest_node(%p,%s,%p,...)",root,arg1,format);
+	push_call("set_nest_node(%p,%s,%p,...)",root,var,format);
 
-	va_start(args, format);
-	if (vasprintf(&arg2, format, args) == -1)
-	{
-		syserr_printf(root->ses, "set_nest_node: vasprintf");
-	}
-
-	va_end(args);
-
-	arg = get_arg_to_brackets(root->ses, arg1, name);
+	arg = get_arg_to_brackets(root->ses, var, key);
 
 	if (HAS_BIT(root->ses->event_flags, EVENT_FLAG_VARIABLE))
 	{
-		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATE %s", name, name, arg2, arg1);
+		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATE %s", key, key, val, var);
 	}
 
 	if (HAS_BIT(gtd->flags, TINTIN_FLAG_LOCAL))
 	{
-		base = search_nest_base_ses(root->ses, name);
+		base = search_nest_base_ses(root->ses, key);
 
 		if (base)
 		{
@@ -1287,15 +1156,15 @@ struct listnode *set_nest_node(struct listroot *root, char *arg1, char *format, 
 
 	while (*arg)
 	{
-		root = update_nest_root(root, name);
+		root = update_nest_root(root, key);
 
 		if (root)
 		{
-			arg = get_arg_in_brackets(root->ses, arg, name);
+			arg = get_arg_in_brackets(root->ses, arg, key);
 		}
 	}
 
-	node = search_node_list(root, name);
+	node = search_node_list(root, key);
 
 	if (node && node->root)
 	{
@@ -1304,24 +1173,24 @@ struct listnode *set_nest_node(struct listroot *root, char *arg1, char *format, 
 		node->root = NULL;
 	}
 
-	if (*space_out(arg2) == DEFAULT_OPEN)
+	if (*space_out(val) == DEFAULT_OPEN)
 	{
-		update_nest_node(update_nest_root(root, name), arg2);
+		update_nest_node(update_nest_root(root, key), val);
 
-		node = search_node_list(root, name);
+		node = search_node_list(root, key);
 	}
 	else if (node)
 	{
-		str_cpy(&node->arg2, arg2);
+		str_cpy(&node->arg2, val);
 	}
 	else
 	{
-		if (*name == '-' || *name == '+')
+		if (*key == '-' || *key == '+')
 		{
-			get_number_string(root->ses, name, name);
+			get_number_string(root->ses, key, key);
 //			printf("debug: set_nest_node - or +\n");
 		}
-		node = update_node_list(root, name, arg2, "", "");
+		node = update_node_list(root, key, val, "", "");
 	}
 
 	if (gtd->level->shots)
@@ -1331,17 +1200,15 @@ struct listnode *set_nest_node(struct listroot *root, char *arg1, char *format, 
 
 	if (HAS_BIT(root->ses->event_flags, EVENT_FLAG_VARIABLE))
 	{
-		arg = get_arg_to_brackets(root->ses, arg1, name);
+		arg = get_arg_to_brackets(root->ses, var, key);
 
-		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", name, name, arg2, arg1);
+		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", key, key, val, var);
 
-		if (strcmp(arg1, name))
+		if (strcmp(var, key))
 		{
-			check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", arg1, name, arg2, arg1);
+			check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", var, key, val, var);
 		}
 	}
-
-	free(arg2);
 
 	pop_call();
 	return node;
@@ -1349,34 +1216,24 @@ struct listnode *set_nest_node(struct listroot *root, char *arg1, char *format, 
 
 // Like set, but don't erase old data.
 
-struct listnode *add_nest_node(struct listroot *root, char *arg1, char *format, ...)
+struct listnode *add_nest_node(struct listroot *root, char *var, char *val)
 {
 	struct listroot *base;
 	struct listnode *node;
-	char *arg, *arg2, name[BUFFER_SIZE];
-	va_list args;
+	char *arg, key[BUFFER_SIZE];
 
-	push_call("add_nest_node(%p,%s,%p,...)",root,arg1,format);
+	push_call("add_nest_node(%p,%s,%p,...)",root,var,format);
 
-	va_start(args, format);
-
-	if (vasprintf(&arg2, format, args) == -1)
-	{
-		syserr_printf(root->ses, "add_nest_node: vasprintf");
-	}
-
-	va_end(args);
-
-	arg = get_arg_to_brackets(root->ses, arg1, name);
+	arg = get_arg_to_brackets(root->ses, var, key);
 
 	if (HAS_BIT(root->ses->event_flags, EVENT_FLAG_VARIABLE))
 	{
-		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATE %s", name, name, arg2, arg1);
+		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATE %s", key, key, val, var);
 	}
 
 	if (HAS_BIT(gtd->flags, TINTIN_FLAG_LOCAL))
 	{
-		base = search_nest_base_ses(root->ses, name);
+		base = search_nest_base_ses(root->ses, key);
 
 		if (base)
 		{
@@ -1386,15 +1243,15 @@ struct listnode *add_nest_node(struct listroot *root, char *arg1, char *format, 
 
 	while (*arg)
 	{
-		root = update_nest_root(root, name);
+		root = update_nest_root(root, key);
 
 		if (root)
 		{
-			arg = get_arg_in_brackets(root->ses, arg, name);
+			arg = get_arg_in_brackets(root->ses, arg, key);
 		}
 	}
 
-	node = search_node_list(root, name);
+	node = search_node_list(root, key);
 /*
 	if (node && node->root)
 	{
@@ -1404,21 +1261,21 @@ struct listnode *add_nest_node(struct listroot *root, char *arg1, char *format, 
 	}
 */
 
-	if (*space_out(arg2) == DEFAULT_OPEN)
+	if (*space_out(val) == DEFAULT_OPEN)
 	{
-		root = update_nest_root(root, name);
+		root = update_nest_root(root, key);
 
-		update_nest_node(root, arg2);
+		update_nest_node(root, val);
 
-		node = search_node_list(root, name);
+		node = search_node_list(root, key);
 	}
 	else if (node)
 	{
-		str_cat(&node->arg2, arg2);
+		str_cat(&node->arg2, val);
 	}
 	else
 	{
-		node = update_node_list(root, name, arg2, "", "");
+		node = update_node_list(root, key, val, "", "");
 	}
 
 	if (gtd->level->shots)
@@ -1428,17 +1285,15 @@ struct listnode *add_nest_node(struct listroot *root, char *arg1, char *format, 
 
 	if (HAS_BIT(root->ses->event_flags, EVENT_FLAG_VARIABLE))
 	{
-		arg = get_arg_to_brackets(root->ses, arg1, name);
+		arg = get_arg_to_brackets(root->ses, var, key);
 
-		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", name, name, arg2, arg1);
+		check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", key, key, val, var);
 
-		if (strcmp(arg1, name))
+		if (strcmp(var, key))
 		{
-			check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", arg1, name, arg2, arg1);
+			check_all_events(root->ses, EVENT_FLAG_VARIABLE, 1, 3, "VARIABLE UPDATED %s", var, key, val, var);
 		}
 	}
-
-	free(arg2);
 
 	pop_call();
 	return node;

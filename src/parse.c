@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -197,7 +185,7 @@ struct session *parse_input(struct session *ses, char *input)
 */
 	line = str_alloc_stack(0);
 
-	if (VERBATIM(ses))
+	if (IS_VERBATIM(ses))
 	{
 		sub_arg_all(ses, input, line, 1, SUB_SEC);
 
@@ -450,6 +438,7 @@ struct session *parse_tintin_command(struct session *ses, char *input)
 {
 	char line[BUFFER_SIZE];
 	struct session *sesptr;
+	int i;
 
 	input = sub_arg_in_braces(ses, input, line, GET_ONE, SUB_VAR|SUB_FUN);
 
@@ -502,15 +491,53 @@ struct session *parse_tintin_command(struct session *ses, char *input)
 		return ses;
 	}
 
-	if (!strcasecmp(line, "exit") || !strcasecmp(line, "quit"))
+	for (i = 0 ; *suggestion_table[i].name ; i++)
+	{
+		if (!strcasecmp(line, suggestion_table[i].name))
+		{
+			if (*suggestion_table[i].sug3)
+			{
+				tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: '%s' OR '%s' OR '%s'.", line, suggestion_table[i].sug1, suggestion_table[i].sug2, suggestion_table[i].sug3);
+			}
+			else if (*suggestion_table[i].sug2)
+			{
+				tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: '%s' OR '%s'.", line, suggestion_table[i].sug1, suggestion_table[i].sug2);
+			}
+			else
+			{
+				tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: '%s'.", line, suggestion_table[i].sug1);
+			}
+			break;
+		}
+	}
+
+	if (*suggestion_table[i].name == 0)
+	{
+		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'.", line);
+	}
+
+/*
+	if (!strcasecmp(line, "exit") || !strcasecmp(line, "quit") || !strcasecmp(line, "disconnect"))
 	{
 		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: 'end' OR 'zap'.", line);
+	}
+	else if (!strcasecmp(line, "connect"))
+	{
+		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: 'session' OR 'run'.", line);
+	}
+	else if (!strcasecmp(line, "trigger"))
+	{
+		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: 'action' OR 'info'.", line);
+	}
+	else if (!strcasecmp(line, "load"))
+	{
+		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'. SUGGESTION: 'read' OR 'info'.", line);
 	}
 	else
 	{
 		tintin_printf2(ses, "#ERROR: UNKNOWN TINTIN COMMAND '%s'.", line);
 	}
-
+*/
 	check_all_events(ses, SUB_SEC|EVENT_FLAG_SYSTEM, 0, 1, "UNKNOWN COMMAND", line);
 
 	return ses;
@@ -519,7 +546,7 @@ struct session *parse_tintin_command(struct session *ses, char *input)
 
 int cnt_arg_all(struct session *ses, char *string, int flag)
 {
-	char *arg, tmp[BUFFER_SIZE];
+	char *arg;
 	int cnt;
 
 	arg = string;
@@ -529,7 +556,7 @@ int cnt_arg_all(struct session *ses, char *string, int flag)
 	{
 		cnt++;
 
-		arg = get_arg_in_braces(ses, arg, tmp, flag);
+		arg = skip_arg_in_braces(ses, arg, flag);
 
 		if (*arg == COMMAND_SEPARATOR)
 		{
@@ -936,6 +963,7 @@ char *get_arg_stop_digits(struct session *ses, char *string, char *result, int f
 	return pti;
 }
 
+
 /*
 	advance ptr to next none-space
 */
@@ -1145,6 +1173,230 @@ char *get_char(struct session *ses, char *string, char *result)
 }
 
 /*
+	same as functions above, but skip, keep synchronised
+*/
+
+char *skip_arg_all(struct session *ses, char *string, int verbatim)
+{
+	char *pti;
+	int skip, nest = 0;
+
+	pti = string;
+
+	if (*pti == gtd->verbatim_char)
+	{
+		while (*pti)
+		{
+			pti++;
+		}
+		return pti;
+	}
+
+	while (*pti)
+	{
+		if (HAS_BIT(ses->charset, CHARSET_FLAG_EUC) && is_euc_head(ses, pti))
+		{
+			pti += 2;
+			continue;
+		}
+
+		skip = find_secure_color_code(pti);
+
+		if (skip)
+		{
+			pti += skip;
+			continue;
+		}
+
+		if (*pti == '\\' && pti[1] == COMMAND_SEPARATOR)
+		{
+			pti++;
+		}
+		else if (*pti == COMMAND_SEPARATOR && nest == 0 && !verbatim)
+		{
+			break;
+		}
+		else if (*pti == DEFAULT_OPEN)
+		{
+			nest++;
+		}
+		else if (*pti == DEFAULT_CLOSE)
+		{
+			nest--;
+		}
+		pti++;
+	}
+	return pti;
+}
+
+char *skip_arg_in_braces(struct session *ses, char *string, int flag)
+{
+	char *pti;
+	int skip, nest = 1;
+
+	pti = HAS_BIT(flag, GET_SPC) ? string : space_out(string);
+
+	if (*pti != DEFAULT_OPEN)
+	{
+		if (!HAS_BIT(flag, GET_ALL))
+		{
+			pti = skip_arg_stop_spaces(ses, pti, flag);
+		}
+		else
+		{
+			pti = skip_arg_with_spaces(ses, pti, flag);
+		}
+		return pti;
+	}
+
+	pti++;
+
+	while (*pti)
+	{
+		if (HAS_BIT(ses->charset, CHARSET_FLAG_EUC) && is_euc_head(ses, pti))
+		{
+			pti += 2;
+			continue;
+		}
+
+		skip = find_secure_color_code(pti);
+
+		if (skip)
+		{
+			pti += skip;
+			continue;
+		}
+
+		if (*pti == DEFAULT_OPEN)
+		{
+			nest++;
+		}
+		else if (*pti == DEFAULT_CLOSE)
+		{
+			nest--;
+
+			if (nest == 0)
+			{
+				break;
+			}
+		}
+		pti++;
+	}
+
+	if (*pti == 0)
+	{
+		show_error(ses, LIST_COMMAND, "#ERROR: SKIP BRACED ARGUMENT: UNMATCHED BRACE.");
+	}
+	else
+	{
+		pti++;
+	}
+	return pti;
+}
+
+char *skip_arg_with_spaces(struct session *ses, char *string, int flag)
+{
+	char *pti;
+	int skip, nest = 0;
+
+	pti = HAS_BIT(flag, GET_SPC) ? string : space_out(string);
+
+	while (*pti)
+	{
+		if (HAS_BIT(ses->charset, CHARSET_FLAG_EUC) && is_euc_head(ses, pti))
+		{
+			pti += 2;
+			continue;
+		}
+
+		skip = find_secure_color_code(pti);
+
+		if (skip)
+		{
+			pti += skip;
+			continue;
+		}
+
+		if (*pti == '\\' && pti[1] == COMMAND_SEPARATOR)
+		{
+			pti++;
+		}
+		else if (*pti == COMMAND_SEPARATOR && nest == 0)
+		{
+			break;
+		}
+		else if (*pti == DEFAULT_OPEN)
+		{
+			nest++;
+		}
+		else if (*pti == DEFAULT_CLOSE)
+		{
+			nest--;
+		}
+		pti++;
+	}
+	return pti;
+}
+
+char *skip_arg_stop_spaces(struct session *ses, char *string, int flag)
+{
+	char *pti;
+	int skip, nest = 0;
+
+	pti = space_out(string);
+
+	while (*pti)
+	{
+		if (HAS_BIT(ses->charset, CHARSET_FLAG_EUC) && is_euc_head(ses, pti))
+		{
+			pti += 2;
+			continue;
+		}
+
+		skip = find_secure_color_code(pti);
+
+		if (skip)
+		{
+			pti += skip;
+			continue;
+		}
+
+		if (*pti == '\\' && pti[1] == COMMAND_SEPARATOR)
+		{
+			pti++;
+		}
+		else if (*pti == COMMAND_SEPARATOR && nest == 0)
+		{
+			break;
+		}
+		else if (is_space(*pti) && nest == 0)
+		{
+			pti++;
+			break;
+		}
+		else if (*pti == DEFAULT_OPEN)
+		{
+			nest++;
+		}
+		else if (*pti == '[' && HAS_BIT(flag, GET_NST))
+		{
+			nest++;
+		}
+		else if (*pti == DEFAULT_CLOSE)
+		{
+			nest--;
+		}
+		else if (*pti == ']' && HAS_BIT(flag, GET_NST))
+		{
+			nest--;
+		}
+		pti++;
+	}
+	return pti;
+}
+
+
+/*
 	send command to the mud
 */
 
@@ -1155,7 +1407,7 @@ void write_mud(struct session *ses, char *command, int flags)
 
 	size = substitute(ses, command, output, flags);
 
-	if (gtd->level->ignore == 0 && HAS_BIT(ses->flags, SES_FLAG_PATHMAPPING))
+	if (!IS_IGNORED(LIST_PATHDIR) && HAS_BIT(ses->flags, SES_FLAG_PATHMAPPING))
 	{
 		if (ses->map == NULL || ses->map->nofollow == 0)
 		{
@@ -1163,7 +1415,7 @@ void write_mud(struct session *ses, char *command, int flags)
 		}
 	}
 
-	if (gtd->level->ignore == 0 && ses->map && ses->map->in_room && ses->map->nofollow == 0)
+	if (!IS_IGNORED(LIST_PATHDIR) && ses->map && ses->map->in_room && ses->map->nofollow == 0)
 	{
 		int quiet, follow;
 
@@ -1192,76 +1444,76 @@ void write_mud(struct session *ses, char *command, int flags)
 void check_one_line_multi(struct session *ses, char *original, char *stripped)
 {
 	char *buf;
-
-	if (gtd->level->ignore || HAS_BIT(ses->config_flags, CONFIG_FLAG_CONVERTMETA))
-	{
-		return;
-	}
-
-	buf = str_alloc_stack(0);
-
-	if (!HAS_BIT(ses->list[LIST_ACTION]->flags, LIST_FLAG_IGNORE))
-	{
-		check_all_actions_multi(ses, original, stripped, buf);
-	}
-
-	if (!HAS_BIT(ses->list[LIST_SUBSTITUTE]->flags, LIST_FLAG_IGNORE))
-	{
-		check_all_substitutions_multi(ses, original, stripped);
-	}
-}
-
-void check_one_line(struct session *ses, char *line)
-{
-	char *strip, *buf;
-
-	if (gtd->level->ignore)
-	{
-		return;
-	}
+	struct ttre_data ttre;
 
 	if (HAS_BIT(ses->config_flags, CONFIG_FLAG_CONVERTMETA))
 	{
 		return;
 	}
 
-	push_call("do_one_line(%s,%p)",ses->name,line);
+	buf = str_alloc_stack(0);
+
+	init_mask(&ttre, original, stripped);
+
+	if (!IS_IGNORED(LIST_ACTION) && !HAS_BIT(ses->list[LIST_ACTION]->flags, LIST_FLAG_IGNORE))
+	{
+		check_all_actions_multi(ses, ttre, original, stripped, buf);
+	}
+
+	if (!IS_IGNORED(LIST_SUBSTITUTE) && !HAS_BIT(ses->list[LIST_SUBSTITUTE]->flags, LIST_FLAG_IGNORE))
+	{
+		check_all_substitutions_multi(ses, ttre, original, stripped);
+	}
+}
+
+void check_one_line(struct session *ses, char *original)
+{
+	char *stripped;
+	struct ttre_data ttre;
+
+	if (IS_IGNORED(LIST_MAX) || HAS_BIT(ses->config_flags, CONFIG_FLAG_CONVERTMETA))
+	{
+		return;
+	}
+
+	push_call("do_one_line(%s,%p)",ses->name,original);
 
 	push_script_stack(ses, LIST_VARIABLE);
 
-	strip = str_alloc_stack(0);
-	buf   = str_alloc_stack(0);
+	stripped = str_alloc_stack(0);
 
-	strip_vt102_codes(line, strip);
+	strip_vt102_codes(original, stripped);
 
-	if (!HAS_BIT(ses->list[LIST_ACTION]->flags, LIST_FLAG_IGNORE))
+	init_mask(&ttre, original, stripped);
+
+	if (!IS_IGNORED(LIST_ACTION) && !HAS_BIT(ses->list[LIST_ACTION]->flags, LIST_FLAG_IGNORE))
 	{
-		check_all_actions(ses, line, strip, buf);
+		check_all_actions(ses, ttre, original, stripped);
 	}
 
-	if (!HAS_BIT(ses->list[LIST_PROMPT]->flags, LIST_FLAG_IGNORE))
+	if (!IS_IGNORED(LIST_PROMPT) && !HAS_BIT(ses->list[LIST_PROMPT]->flags, LIST_FLAG_IGNORE))
 	{
-		check_all_prompts(ses, line, strip);
+		check_all_prompts(ses, ttre, original, stripped);
 	}
 
-	if (!HAS_BIT(ses->list[LIST_GAG]->flags, LIST_FLAG_IGNORE))
+	if (!IS_IGNORED(LIST_GAG) && !HAS_BIT(ses->list[LIST_GAG]->flags, LIST_FLAG_IGNORE))
 	{
-		check_all_gags(ses, line, strip);
+		check_all_gags(ses, ttre, original, stripped);
 	}
 
-	if (!HAS_BIT(ses->list[LIST_SUBSTITUTE]->flags, LIST_FLAG_IGNORE))
+	if (!IS_IGNORED(LIST_SUBSTITUTE) && !HAS_BIT(ses->list[LIST_SUBSTITUTE]->flags, LIST_FLAG_IGNORE))
 	{
-		check_all_substitutions(ses, line, strip);
+		check_all_substitutions(ses, ttre, original, stripped);
 	}
 
-	if (!HAS_BIT(ses->list[LIST_HIGHLIGHT]->flags, LIST_FLAG_IGNORE))
+	if (!IS_IGNORED(LIST_HIGHLIGHT) && !HAS_BIT(ses->list[LIST_HIGHLIGHT]->flags, LIST_FLAG_IGNORE))
 	{
-		check_all_highlights(ses, line, strip);
+		check_all_highlights(ses, ttre, original, stripped);
 	}
 
 	if (HAS_BIT(ses->log->mode, LOG_FLAG_NEXT))
 	{
-		logit(ses, line, ses->log->next_file, LOG_FLAG_LINEFEED);
+		logit(ses, original, ses->log->next_file, LOG_FLAG_LINEFEED|LOG_FLAG_FLUSH);
 
 		DEL_BIT(ses->log->mode, LOG_FLAG_NEXT);
 	}
@@ -1270,4 +1522,41 @@ void check_one_line(struct session *ses, char *line)
 
 	pop_call();
 	return;
+}
+
+int detect_prompt(struct session *ses, char *original)
+{
+	char raw[BUFFER_SIZE], txt[BUFFER_SIZE];
+	struct listroot *root = ses->list[LIST_PROMPT];
+	struct listnode *node;
+	struct ttre_data ttre;
+
+	if (root->used == 0)
+	{
+		return FALSE;
+	}
+
+	if (HAS_BIT(ses->charset, CHARSET_FLAG_ALL_TOUTF8))
+	{
+		all_to_utf8(ses, original, raw);
+	}
+	else
+	{
+		strcpy(raw, original);
+	}
+
+	strip_vt102_codes(raw, txt);
+
+	init_mask(&ttre, raw, txt);
+
+	for (root->update = 0 ; root->update < root->used ; root->update++)
+	{
+		node = root->list[root->update];
+
+		if (check_one_regex(ses, node, ttre, txt, raw, 0, REGEX_FLAG_NONE))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
 }

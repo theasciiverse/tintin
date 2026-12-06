@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -272,6 +260,42 @@ void show_error(struct session *ses, int index, char *format, ...)
 	return;
 }
 
+void show_critical(struct session *ses, char *format, ...)
+{
+	char *buffer;
+	va_list args;
+
+	push_call("show_critical(%p,%p)",ses,format);
+
+	if (HAS_BIT(gtd->event_flags, EVENT_FLAG_REFORMAT) && check_all_events(ses, EVENT_FLAG_REFORMAT, 1, 0, "REFORMAT %s", format))
+	{
+		format = get_variable_def(ses, "result", format);
+	}
+
+	va_start(args, format);
+	if (vasprintf(&buffer, format, args) == -1)
+	{
+		syserr_printf(ses, "show_error: vasprintf:");
+
+		pop_call();
+		return;
+	}
+	va_end(args);
+
+	check_all_events(ses, SUB_SEC|EVENT_FLAG_SYSTEM, 0, 1, "RECEIVED ERROR", buffer);
+
+	gtd->level->verbose++;
+
+	tintin_puts2(ses, buffer);
+
+	gtd->level->verbose--;
+
+	free(buffer);
+
+	pop_call();
+	return;
+}
+
 void show_debug(struct session *ses, int index, struct listnode *node, char *format, ...)
 {
 	struct listroot *root;
@@ -325,7 +349,7 @@ void show_debug(struct session *ses, int index, struct listnode *node, char *for
 		}
 	}
 	end:
-	
+
 	free(buffer);
 
 	pop_call();
@@ -586,15 +610,15 @@ void tintin_puts(struct session *ses, char *string)
 
 	check_one_line(ses, string);
 
-	if (ses->gagline > 0)
+	if (!IS_IGNORED(LIST_GAG) && ses->gagline > 0)
 	{
 		ses->gagline--;
 
-		gtd->level->ignore++;
+//		gtd->level->ignore++;
 
 		show_debug(ses, LIST_GAG, NULL, COLOR_DEBUG "#DEBUG GAG " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "} " COLOR_COMMAND "[" COLOR_STRING "%d" COLOR_COMMAND "]", string, ses->gagline + 1);
 
-		gtd->level->ignore--;
+//		gtd->level->ignore--;
 	}
 	else
 	{

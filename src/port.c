@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -294,7 +283,7 @@ int port_new(struct session *ses, int sock)
 	new_buddy->ip       = strdup(inet_ntoa(sock_addr.sin_addr));
 	new_buddy->prefix   = strdup("");
 	new_buddy->color    = strdup("");
-	new_buddy->proxy    = strdup("");
+	new_buddy->proxyip  = strdup("");
 	new_buddy->ttype    = strdup("");
 
 	new_buddy->port     = 0;
@@ -357,12 +346,17 @@ void close_port(struct session *ses, struct port_data *buddy, int unlink)
 
 	end_mccp2(ses, buddy);
 	end_mccp3(ses, buddy);
+	end_mccp4(ses, buddy);
+
+	uninit_msdp_data(buddy);
 
 	free(buddy->group);
 	free(buddy->ip);
 	free(buddy->name);
 	free(buddy->prefix);
 	free(buddy->color);
+	free(buddy->proxyip);
+	free(buddy->ttype);
 
 	free(buddy);
 
@@ -425,6 +419,12 @@ void port_socket_write(struct session *ses, struct port_data *buddy, char *str, 
 		{
 			write_mccp2(ses, buddy, str, len);
 		}
+#ifdef HAVE_ZSTD_H
+		else if (buddy->mccp4)
+		{
+			write_mccp4(ses, buddy, str, len);
+		}
+#endif
 		else
 		{
 			if (write(buddy->fd, str, len) < 0)

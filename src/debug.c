@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -30,6 +19,7 @@ int push_call_printf(char *format, ...)
 {
 	int len;
 	va_list ap;
+	static time_t warning;
 
 	len = gtd->memory->debug_len;
 
@@ -52,15 +42,23 @@ int push_call_printf(char *format, ...)
 
 	gtd->memory->debug[len]->index = gtd->memory->stack_len;
 
-	if (gtd->memory->debug_len++ == 100)
+	gtd->memory->debug_len++;
+
+	if (gtd->memory->debug_len > 100 && warning < gtd->time)
 	{
-		tintin_printf2(gtd->ses, "\e[1;31merror: push_call_printf: stack size is going past 100.");
+		gtd->level->verbose++;
 
-		tintin_printf2(gtd->ses, "\e[1;32mDEBUG_STACK[\e[1;31m%03d\e[1;32m] [%03d] = \e[1;31m%s\e[0m", len, gtd->memory->debug[len]->index, gtd->memory->debug[len]->name);
+		tintin_printf2(gtd->ses, "\e[1;31merror: push_call_printf: stack size is going past 100.\n");
 
-		return FALSE;
+		for (int i = 0 ; i < 20 ; i++)
+		{
+			tintin_printf2(gtd->ses, "\e[1;32mDEBUG_STACK[\e[0;36m%03d\e[1;32m] [\e[0;36m%03d\e[1;32m] = \e[0;36m%s\e[0m", i, gtd->memory->debug[i]->index, gtd->memory->debug[i]->name);
+		}
+		gtd->level->verbose--;
+
+		warning = gtd->time + 3600;
 	}
-	if (gtd->memory->debug_len > 500)
+	else if (gtd->memory->debug_len > 300)
 	{
 		return FALSE;
 	}

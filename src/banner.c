@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -130,20 +119,6 @@ void banner_init(struct session *ses, char *arg1)
 	banner_expires(ses, "New Worlds Ateraan", "2030", arg1);
 
 
-	banner_create(ses, "Untold Dawn", arg1);
-
-	banner_desc(ses, "Untold Dawn",
-		"Untold Dawn is an early access post-cyberpunk permadeath text-based roleplay\n"
-		"required multiplayer game. The game aims to redefine the RPI genre with a focus\n"
-		"on building a positive community, innovative features and a fresh look on game\n"
-		"rules. The game was developed from scratch using Rust and Bevy, a project which\n"
-		"began in January of 2024.\n", arg1);
-
-	banner_website(ses, "Untold Dawn", "https://blog.untold-dawn.com", arg1);
-	banner_address(ses, "Untold Dawn", "ud www.untold-dawn.com 4000", arg1);
-	banner_expires(ses, "Untold Dawn", "2030", arg1);
-
-
 	banner_create(ses, "Northern Crossroads", arg1);
 
 	banner_desc(ses, "Northern Crossroads",
@@ -160,6 +135,7 @@ void banner_init(struct session *ses, char *arg1)
 	banner_website(ses, "Northern Crossroads", "https://www.ncmud.org", arg1);
 	banner_address(ses, "Northern Crossroads", "NC ncmud.org 9000", arg1);
 	banner_expires(ses, "Northern Crossroads", "2031", arg1);
+
 
 	banner_create(ses, "Kallisti MUD", arg1);
 
@@ -197,7 +173,40 @@ void banner_init(struct session *ses, char *arg1)
 	banner_address(ses, "Legends of Kallisti", "LoK legendsofkallisti.com 4000", arg1);
 	banner_expires(ses, "Legends of Kallisti", "2031", arg1);
 
+
+	banner_create(ses, "Carrion Fields", arg1);
+
+	banner_desc(ses, "Carrion Fields",
+		"Carrion Fields blends high-caliber roleplay with complex, hardcore\n"
+		"player-vs-player combat and has been running continuously, 100% free, for \n"
+		"over 30 years.  Choose from among 22 races, 17 highly customizable classes\n"
+		"and several cabals and religions to suit your playstyle and the story you\n"
+		"want to tell.  With a massive, original world and coveted limited objects,\n"
+		"we've been described as \"the 'Dark Souls' of MUDs\".  Come join our vibrant\n"
+		"community for a real challenge and very real rewards: adrenaline-pumping\n"
+		"battles, memorable quests run by our volunteer immortal staff, and stories\n"
+		"that will stick with you for a lifetime.", arg1);
+
+	banner_website(ses, "Carrion Fields", "http://carrionfields.net", arg1);
+	banner_address(ses, "Carrion Fields", "cf carrionfields.net 4449", arg1);
+	banner_expires(ses, "Carrion Fields", "2031", arg1);
+
 /*
+	banner_create(ses, "Untold Dawn", arg1);
+
+	banner_desc(ses, "Untold Dawn",
+		"Untold Dawn is an early access post-cyberpunk permadeath text-based roleplay\n"
+		"required multiplayer game. The game aims to redefine the RPI genre with a focus\n"
+		"on building a positive community, innovative features and a fresh look on game\n"
+		"rules. The game was developed from scratch using Rust and Bevy, a project which\n"
+		"began in January of 2024.\n", arg1);
+
+	banner_website(ses, "Untold Dawn", "https://blog.untold-dawn.com", arg1);
+	banner_address(ses, "Untold Dawn", "ud www.untold-dawn.com 4000", arg1);
+	banner_expires(ses, "Untold Dawn", "2030", arg1);
+
+
+
 	banner_create(ses, "Lost Souls", arg1);
 
 	banner_desc(ses, "Lost Souls",
@@ -214,7 +223,6 @@ void banner_init(struct session *ses, char *arg1)
 	banner_website(ses, "Lost Souls", "https://lostsouls.org", arg1);
 	banner_address(ses, "Lost Souls", "ls lostsouls.org 23", arg1);
 	banner_expires(ses, "Lost Souls", "2029", arg1);
-
 
 
 	banner_create(ses, "3Kingdoms", arg1);
@@ -267,6 +275,7 @@ void banner_init(struct session *ses, char *arg1)
 	banner_address(ses, "Armageddon", "arm armageddon.org 4050", arg1);
 	banner_expires(ses, "Armageddon", "2030", arg1);
 
+
 	banner_create(ses, "Threshold RPG", arg1);
 
 	banner_desc(ses, "Threshold RPG",
@@ -280,6 +289,7 @@ void banner_init(struct session *ses, char *arg1)
 	banner_website(ses, "Threshold RPG", "https://www.thresholdrpg.com", arg1);
 	banner_address(ses, "Threshold RPG", "thresh thresholdrpg.com 3333", arg1);
 	banner_expires(ses, "Threshold RPG", "2028", arg1);
+
 
 	banner_create(ses, "Realm of Utopian Dreams (RUD)", arg1);
 
@@ -297,6 +307,7 @@ void banner_init(struct session *ses, char *arg1)
 	banner_address(ses, "Realm of Utopian Dreams (RUD)", "rud rudmud.com 1701", arg1);
 	banner_expires(ses, "Realm of Utopian Dreams (RUD)", "2028", arg1);
 
+
 	banner_create(ses, "Primal Darkness", arg1);
 	
 	banner_desc(ses, "Primal Darkness",
@@ -312,23 +323,6 @@ void banner_init(struct session *ses, char *arg1)
 	banner_website(ses, "Primal Darkness", "https://www.primaldarkness.com", arg1);
 	banner_address(ses, "Primal Darkness", "pd mud.primaldarkness.com 5000", arg1);
 	banner_expires(ses, "Primal Darkness", "2028", arg1);
-
-	banner_create(ses, "Carrion Fields", arg1);
-
-	banner_desc(ses, "Carrion Fields",
-		"Carrion Fields blends high-caliber roleplay with complex, hardcore\n"
-		"player-vs-player combat and has been running continuously, 100% free, for \n"
-		"over 25 years.  Choose from among 21 races, 17 highly customizable classes\n"
-		"and several cabals and religions to suit your playstyle and the story you\n"
-		"want to tell.  With a massive, original world and coveted limited objects,\n"
-		"we've been described as \"the 'Dark Souls' of MUDs\".  Come join our vibrant\n"
-		"community for a real challenge and very real rewards: adrenaline-pumping\n"
-		"battles, memorable quests run by our volunteer immortal staff, and stories\n"
-		"that will stick with you for a lifetime.", arg1);
-
-	banner_website(ses, "Carrion Fields", "http://carrionfields.net", arg1);
-	banner_address(ses, "Carrion Fields", "cf carrionfields.net 4449", arg1);
-	banner_expires(ses, "Carrion Fields", "2026", arg1);
 */
 }
 

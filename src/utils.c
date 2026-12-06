@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -437,10 +425,10 @@ char *ftos(double number)
 
 char *ntos(long long number)
 {
-	static char outbuf[10][NUMBER_SIZE];
+	static char outbuf[16][NUMBER_SIZE];
 	static int cnt;
 
-	cnt = (cnt + 1) % 10;
+	cnt = (cnt + 1) % 16;
 
 	sprintf(outbuf[cnt], "%lld", number);
 
@@ -449,30 +437,63 @@ char *ntos(long long number)
 
 char *indent_one(int len)
 {
-	static char outbuf[10][STACK_SIZE];
-	static int cnt;
+	static char out[1001] = SPC_500 SPC_500;
 
-	cnt = (cnt + 1) % 10;
-
-	memset(outbuf[cnt], ' ', UMAX(1, len));
-
-	outbuf[cnt][len] = 0;
-
-	return outbuf[cnt];
+	return &out[1000 - URANGE(0, len, 1000)];
 }
 
 char *indent(int len)
 {
-	static char outbuf[21][101];
-
-	len = URANGE(0, len, 20);
-
-	if (outbuf[len][0] == 0)
+	static char outbuf[21][101] =
 	{
-		sprintf(outbuf[len], "%*s", len * 4, "");
+		[0]  = "",
+		[1]  = "    ",
+		[2]  = "        ",
+		[3]  = "            ",
+		[4]  = "                ",
+		[5]  = "                    ",
+		[6]  = "                        ",
+		[7]  = "                            ",
+		[8]  = "                                ",
+		[9]  = "                                    ",
+		[10] = "                                        ",
+		[11] = "                                            ",
+		[12] = "                                                ",
+		[13] = "                                                    ",
+		[14] = "                                                        ",
+		[15] = "                                                            ",
+		[16] = "                                                                ",
+		[17] = "                                                                    ",
+		[18] = "                                                                        ",
+		[19] = "                                                                            ",
+		[20] = "                                                                                "
+	};
+
+	return outbuf[URANGE(0, len, 20)];
+}
+
+char *format(char *fmt, ...)
+{
+	static char out[STRING_SIZE];
+	int size;
+	va_list args;
+
+	va_start(args, fmt);
+	size = vsnprintf(out, STRING_SIZE, fmt, args);
+	va_end(args);
+
+	if (size < 0)
+	{
+		syserr_printf(gtd->ses, "format(%s, ...):", fmt);
+
+		return "(formatting error)";
 	}
 
-	return outbuf[len];
+	if (size >= STRING_SIZE)
+	{
+		tintin_printf2(gtd->ses, "#TINTIN ERROR: format(%s, ...): FORMAT LENGTH OF %d EXCEEDS STRING_SIZE.", fmt, size);
+	}
+	return out;
 }
 
 int cat_sprintf(char *dest, char *fmt, ...)

@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -82,7 +70,11 @@ DO_COMMAND(do_session)
 				sesptr->session_port,
 				sesptr == gtd->ses ? "(ats)" : "",
 				sesptr->ssl ? "(ssl)" : sesptr->port ? "(port)" : HAS_BIT(sesptr->flags, SES_FLAG_RUN) ? " (run)" : "",
+#ifdef HAVE_ZSTD_H
+				sesptr->mccp2 && sesptr->mccp3 ? "(mccp 2+3)" : sesptr->mccp2 ? "(mccp 2)" : sesptr->mccp4 ? "(mccp 4)" : sesptr->mccp3 ? "(mccp 3)" : "",
+#else
 				sesptr->mccp2 && sesptr->mccp3 ? "(mccp 2+3)" : sesptr->mccp2 ? "(mccp 2)" : sesptr->mccp3 ? "(mccp 3)" : "",
+#endif
 				HAS_BIT(sesptr->flags, SES_FLAG_SNOOP|SES_FLAG_SNOOPSCROLL) ? "(snoop)" : "",
 				sesptr->log->file ? "(log)" : "");
 		}
@@ -696,6 +688,7 @@ void cleanup_session(struct session *ses)
 
 	client_end_mccp2(ses);
 	client_end_mccp3(ses);
+	client_end_mccp4(ses);
 
 	if (HAS_BIT(ses->flags, SES_FLAG_CONNECTED))
 	{
@@ -770,14 +763,14 @@ void dispose_session(struct session *ses)
 		fclose(ses->log->line_file);
 	}
 
-	if (ses->map)
-	{
-		delete_map(ses);
-	}
-
 	for (index = 0 ; index < LIST_MAX ; index++)
 	{
 		kill_list(ses->list[index]);
+	}
+
+	if (ses->map)
+	{
+		delete_map(ses);
 	}
 
 	for (index = 0 ; index < LIST_MAX ; index++)

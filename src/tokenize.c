@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -293,7 +282,7 @@ void handlereturntoken(struct session *ses, struct scriptnode *token)
 	{
 		DEL_BIT(gtd->flags, TINTIN_FLAG_LOCAL);
 
-		set_nest_node(gtd->script_stack[gtd->script_index - 1]->local, "result", "%s", arg);
+		set_nest_node(gtd->script_stack[gtd->script_index - 1]->local, "result", arg);
 
 		SET_BIT(gtd->flags, TINTIN_FLAG_LOCAL);
 	}
@@ -402,7 +391,7 @@ char *addregextoken(struct scriptroot *root, int lvl, int type, int cmd, char *s
 
 	if (*arg3 == 0)
 	{
-		show_error(root->ses, LIST_COMMAND, "#SYNTAX: #REGEXP <TEXT> <EXPRESSION> <TRUE> [FALSE]");
+		show_error(root->ses, LIST_COMMAND, "#SYNTAX: #REGEX <TEXT> <EXPRESSION> <TRUE> [FALSE]");
 	}
 	addtoken(root, lvl, type, cmd, arg1);
 
@@ -544,7 +533,7 @@ void tokenize_script(struct scriptroot *root, int lvl, char *str)
 
 	while (*str)
 	{
-		if (!VERBATIM(root->ses))
+		if (!IS_VERBATIM(root->ses))
 		{
 			str = space_out(str);
 		}
@@ -553,13 +542,13 @@ void tokenize_script(struct scriptroot *root, int lvl, char *str)
 		{
 			if (*str == gtd->repeat_char && gtd->level->repeat == 0)
 			{
-				str = get_arg_all(root->ses, str+1, line, VERBATIM(root->ses));
+				str = get_arg_all(root->ses, str+1, line, IS_VERBATIM(root->ses));
 
 				addtoken(root, lvl, TOKEN_TYPE_REPEAT, -1, line);
 			}
 			else
 			{
-				str = get_arg_all(root->ses, str, line, VERBATIM(root->ses));
+				str = get_arg_all(root->ses, str, line, IS_VERBATIM(root->ses));
 
 				addtoken(root, lvl, TOKEN_TYPE_STRING, -1, line);
 			}

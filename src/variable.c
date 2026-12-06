@@ -1,21 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2019 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -29,7 +17,6 @@
 
 DO_COMMAND(do_variable)
 {
-	char *str;
 	struct listroot *root = ses->list[LIST_VARIABLE];
 	struct listnode *node;
 
@@ -41,25 +28,21 @@ DO_COMMAND(do_variable)
 	}
 	else if (*arg == 0)
 	{
-		char *path = str_alloc_stack(0);
-
-		node = search_nest_node_path(root, arg1, path);
+		node = search_nest_node_path(root, arg1, arg2);
 
 		if (node)
 		{
 			if (node->root)
 			{
-				char *str_result;
-
-				str_result = str_alloc_stack(0);
+				char *str_result = str_alloc_stack(0);
 
 				view_nest_node(node, &str_result, 0, TRUE, TRUE);
 
-				print_lines(ses, SUB_NONE, "", COLOR_TINTIN "%c" COLOR_COMMAND "%s " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "}\n" COLOR_BRACE "{\n" COLOR_STRING "%s" COLOR_BRACE "}" COLOR_RESET "\n", gtd->tintin_char, list_table[LIST_VARIABLE].name, path, str_result);
+				print_lines(ses, SUB_NONE, "", COLOR_TINTIN "%c" COLOR_COMMAND "%s " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "}\n" COLOR_BRACE "{\n" COLOR_STRING "%s" COLOR_BRACE "}" COLOR_RESET "\n", gtd->tintin_char, list_table[LIST_VARIABLE].name, arg2, str_result);
 			}
 			else
 			{
-				tintin_printf2(ses, COLOR_TINTIN "%c" COLOR_COMMAND "%s " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "} {" COLOR_STRING "%s" COLOR_BRACE "}" COLOR_RESET "\n", gtd->tintin_char, list_table[LIST_VARIABLE].name, path, node->arg2);
+				tintin_printf2(ses, COLOR_TINTIN "%c" COLOR_COMMAND "%s " COLOR_BRACE "{" COLOR_STRING "%s" COLOR_BRACE "} {" COLOR_STRING "%s" COLOR_BRACE "}" COLOR_RESET "\n", gtd->tintin_char, list_table[LIST_VARIABLE].name, arg2, node->arg2);
 			}
 		}
 		else if (show_node_with_wild(ses, arg1, ses->list[LIST_VARIABLE]) == FALSE)
@@ -75,25 +58,24 @@ DO_COMMAND(do_variable)
 
 			return ses;
 		}
-		str = str_alloc_stack(strlen(arg));
 
-		arg = sub_arg_in_braces(ses, arg, str, GET_ALL, SUB_VAR|SUB_FUN);
+		arg = sub_arg_in_braces(ses, arg, arg2, GET_ALL, SUB_VAR|SUB_FUN);
 
-		node = set_nest_node(root, arg1, "%s", str);
-
+		node = set_nest_node(root, arg1, arg2);
+/*
 		while (*arg)
 		{
 			arg = sub_arg_in_braces(ses, arg, str, GET_ALL, SUB_VAR|SUB_FUN);
 
 			if (*str)
 			{
-				add_nest_node(root, arg1, "%s", str);
+				add_nest_node(root, arg1, str);
 			}
 		}
+*/
+//		show_nest_node(node, &str, 1);
 
-		show_nest_node(node, &str, 1);
-
-		show_message(ses, LIST_VARIABLE, "#OK: VARIABLE {%s} HAS BEEN SET TO {%s}.", arg1, str);
+		show_message(ses, LIST_VARIABLE, "#OK: VARIABLE {%s} HAS BEEN SET TO {%s}.", arg1, arg2);
 	}
 	return ses;
 }
@@ -168,7 +150,7 @@ DO_COMMAND(do_local)
 
 		DEL_BIT(gtd->flags, TINTIN_FLAG_LOCAL);
 
-		node = set_nest_node(root, arg1, "%s", str);
+		node = set_nest_node(root, arg1, str);
 
 		SET_BIT(gtd->flags, TINTIN_FLAG_LOCAL);
 
@@ -178,7 +160,7 @@ DO_COMMAND(do_local)
 
 			if (*str)
 			{
-				add_nest_node(root, arg1, "%s", str);
+				add_nest_node(root, arg1, str);
 			}
 		}
 
@@ -292,7 +274,7 @@ DO_COMMAND(do_replace)
 		return ses;
 	}
 
-	if (tintin_regexp(ses, NULL, node->arg2, arg2, 0, REGEX_FLAG_CMD) == FALSE)
+	if (tintin_regex_match(ses, NULL, node->arg2, arg2, 0, REGEX_FLAG_CMD) == FALSE)
 	{
 		show_message(ses, LIST_VARIABLE, "#REPLACE: {%s} NOT FOUND IN {%s}.", arg2, node->arg2);
 	}
@@ -326,7 +308,7 @@ DO_COMMAND(do_replace)
 				break;
 			}
 		}
-		while (tintin_regexp(ses, NULL, pti, arg2, 0, REGEX_FLAG_CMD));
+		while (tintin_regex_match(ses, NULL, pti, arg2, 0, REGEX_FLAG_CMD));
 
 		str_cat(&str, pti);
 
@@ -368,7 +350,7 @@ int valid_variable(struct session *ses, char *arg)
 
 	if (is_digit(*arg))
 	{
-		show_error(ses, LIST_COMMAND, "#WARNING: VALIDATE {%s}: VARIABLES SHOULD NOT START WITH A NUMBER.", arg);
+		show_error(ses, LIST_COMMAND, "#WARNING: VARIABLE {%s}: VARIABLES SHOULD NOT START WITH A NUMBER.", arg);
 	}
 
 	return TRUE;
@@ -428,6 +410,8 @@ void basetostring(char *str, char *base)
 			tintin_printf2(gtd->ses, "#FORMAT: UNKNOWN BASE CONVERSION {%s}.", base);
 			break;
 	}
+	free(buf);
+
 	pop_call();
 	return;
 }
@@ -482,6 +466,8 @@ void basetostringz(char *str, char *base)
 			tintin_printf2(gtd->ses, "#FORMAT: UNKNOWN BASE CONVERSION {%s}.", base);
 			break;
 	}
+	free(buf);
+
 	pop_call();
 	return;
 }
@@ -995,27 +981,33 @@ int string_str_raw_len(struct session *ses, char *str, int start, int end)
 
 	while (raw_cnt < tot_len)
 	{
-		skip = skip_vt102_codes(&str[raw_cnt]);
-
-		if (skip)
+		if ((unsigned char) str[raw_cnt] < 32 || str[raw_cnt] == 127)
 		{
-			if (str_cnt >= start)
-			{
-				ret_cnt += skip;
-			}
-			raw_cnt += skip;
+			skip = skip_vt102_codes(&str[raw_cnt]);
 
-			continue;
+			if (skip)
+			{
+				if (str_cnt >= start)
+				{
+					ret_cnt += skip;
+				}
+				raw_cnt += skip;
+
+				continue;
+			}
 		}
 
-		col_len = is_tintin_code(&str[raw_cnt]);
-
-		if (col_len)
+		if (str[raw_cnt] == '<' || str[raw_cnt] == '\\' || str[raw_cnt] == '\e')
 		{
-			ret_cnt += (str_cnt >= start) ? col_len : 0;
-			raw_cnt += col_len;
+			col_len = is_tintin_code(&str[raw_cnt]);
 
-			continue;
+			if (col_len)
+			{
+				ret_cnt += (str_cnt >= start) ? col_len : 0;
+				raw_cnt += col_len;
+
+				continue;
+			}
 		}
 
 		if (str_cnt >= end)
@@ -1081,22 +1073,28 @@ int string_str_str_len(struct session *ses, char *str, int start, int end)
 
 	while (raw_cnt < tot_len)
 	{
-		skip = skip_vt102_codes(&str[raw_cnt]);
-
-		if (skip)
+		if ((unsigned char) str[raw_cnt] < 32 || str[raw_cnt] == 127)
 		{
-			raw_cnt += skip;
+			skip = skip_vt102_codes(&str[raw_cnt]);
 
-			continue;
+			if (skip)
+			{
+				raw_cnt += skip;
+
+				continue;
+			}
 		}
 
-		col_len = is_tintin_code(&str[raw_cnt]);
-
-		if (col_len)
+		if (str[raw_cnt] == '<' || str[raw_cnt] == '\\' || str[raw_cnt] == '\e')
 		{
-			raw_cnt += col_len;
+			col_len = is_tintin_code(&str[raw_cnt]);
 
-			continue;
+			if (col_len)
+			{
+				raw_cnt += col_len;
+
+				continue;
+			}
 		}
 
 		if (str_cnt >= end)
@@ -1153,7 +1151,7 @@ int string_str_str_len(struct session *ses, char *str, int start, int end)
 
 int string_raw_str_len(struct session *ses, char *str, int raw_start, int raw_end)
 {
-	int raw_cnt, ret_cnt, tot_len, width, col_len;
+	int raw_cnt, ret_cnt, tot_len, width, col_len, skip;
 
 	raw_cnt = raw_start;
 	ret_cnt = 0;
@@ -1166,20 +1164,28 @@ int string_raw_str_len(struct session *ses, char *str, int raw_start, int raw_en
 			break;
 		}
 
-		if (skip_vt102_codes(&str[raw_cnt]))
+		if ((unsigned char) str[raw_cnt] < 32 || str[raw_cnt] == 127)
 		{
-			raw_cnt += skip_vt102_codes(&str[raw_cnt]);
+			skip = skip_vt102_codes(&str[raw_cnt]);
 
-			continue;
+			if (skip)
+			{
+				raw_cnt += skip;
+
+				continue;
+			}
 		}
 
-		col_len = is_tintin_code(&str[raw_cnt]);
-
-		if (col_len)
+		if (str[raw_cnt] == '<' || str[raw_cnt] == '\\' || str[raw_cnt] == '\e')
 		{
-			raw_cnt += col_len;
+			col_len = is_tintin_code(&str[raw_cnt]);
 
-			continue;
+			if (col_len)
+			{
+				raw_cnt += col_len;
+
+				continue;
+			}
 		}
 
 		if (str[raw_cnt] == '\\')

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -96,14 +85,18 @@
 #define     TELOPT_NEW_ENVIRON   39
 #define     TELOPT_CHARSET       42  /* Charset */
 #define     TELOPT_STARTTLS      46
+
 #define     TELOPT_MSDP          69  /* Mud Server Data Protocol */
 #define     TELOPT_MSSP          70  /* Mud Server Status Protocol */
 #define     TELOPT_MCCP1         85
 #define     TELOPT_MCCP2         86  /* Mud Client Compression Protocol v2 */
 #define     TELOPT_MCCP3         87  /* Mud Client Compression Protocol v3 */
+#define     TELOPT_MCCP4         88
 #define     TELOPT_MSP           90  /* Mud Sound Protocol */
 #define     TELOPT_MXP           91  /* Mud eXtention Protocol */
 #define     TELOPT_ZMP           93  /* Zenith Mud Protocol */
+                             // 102  // Aardwolf
+                             // 200  // Achaea
 #define     TELOPT_GMCP         201  /* Generic Mud Communication Protocol */
 #define     TELOPT_EXOPL        255
 
@@ -115,18 +108,23 @@
         Sub negotiation
 */
 
-#define	    ENV_IS                0
-#define	    ENV_SEND              1
-#define     ENV_INFO              2
+#define	    ENV_IS                  0
+#define	    ENV_SEND                1
+#define     ENV_INFO                2
 
-#define     ENV_VAR               0
-#define     ENV_VAL               1
-#define     ENV_ESC               2 /* Not implemented in tintin */
-#define     ENV_USR               3
+#define     ENV_VAR                 0
+#define     ENV_VAL                 1
+#define     ENV_ESC                 2 /* Not implemented in tintin */
+#define     ENV_USR                 3
 
-#define     CHARSET_REQUEST       1
-#define     CHARSET_ACCEPTED      2
-#define     CHARSET_REJECTED      3
+#define     CHARSET_REQUEST         1
+#define     CHARSET_ACCEPTED        2
+#define     CHARSET_REJECTED        3
+
+#define     MCCP4_ACCEPT_ENCODING   1
+#define     MCCP4_BEGIN_ENCODING    2
+#define     MCCP4_WONT            252
+
 /*
  TTABLE-IS ..................04
  TTABLE-REJECTED ............05

@@ -1,20 +1,9 @@
 /******************************************************************************
 *   This file is part of TinTin++                                             *
 *                                                                             *
-*   Copyright 2004-2020 Igor van den Hoven                                    *
+*   Copyright 2004-2026 Igor van den Hoven                                    *
 *                                                                             *
-*   TinTin++ is free software; you can redistribute it and/or modify          *
-*   it under the terms of the GNU General Public License as published by      *
-*   the Free Software Foundation; either version 3 of the License, or         *
-*   (at your option) any later version.                                       *
-*                                                                             *
-*   This program is distributed in the hope that it will be useful,           *
-*   but WITHOUT ANY WARRANTY; without even the implied warranty of            *
-*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             *
-*   GNU General Public License for more details.                              *
-*                                                                             *
-*   You should have received a copy of the GNU General Public License         *
-*   along with TinTin++.  If not, see https://www.gnu.org/licenses.           *
+*   SPDX-License-Identifier: LGPL-2.1-or-later                                *
 ******************************************************************************/
 
 /******************************************************************************
@@ -176,7 +165,7 @@ void add_line_buffer(struct session *ses, char *line, int prompt)
 
 	SET_BIT(gtd->flags, TINTIN_FLAG_SESSIONUPDATE);
 
-	if (gtd->level->ignore == 0)
+	if (!IS_IGNORED(LIST_EVENT) || !HAS_BIT(ses->list[LIST_EVENT]->flags, LIST_FLAG_IGNORE))
 	{
 		SET_BIT(ses->flags, SES_FLAG_BUFFERUPDATE);
 	}
@@ -231,8 +220,21 @@ void add_line_buffer(struct session *ses, char *line, int prompt)
 
 	pti = pto = ses->scroll->input;
 
-	while (*pti != 0)
+	while (*pti)
 	{
+		if ((unsigned char) *pti >= 32 && *pti != 127)
+		{
+			if (IS_SCROLL(ses))
+			{
+				*pto++ = *pti++;
+			}
+			else
+			{
+				pti++;
+			}
+			continue;
+		}
+
 		skip = skip_vt102_codes_non_graph(pti);
 
 		if (skip)
@@ -243,33 +245,18 @@ void add_line_buffer(struct session *ses, char *line, int prompt)
 
 			continue;
 		}
+		skip = UMAX(1, skip_vt102_codes(pti));
 
-		skip = skip_vt102_codes(pti);
-
-		if (SCROLL(ses))
+		if (IS_SCROLL(ses))
 		{
-			if (skip)
-			{
-				while (skip--)
-				{
-					*pto++ = *pti++;
-				}
-			}
-			else
+			while (skip--)
 			{
 				*pto++ = *pti++;
 			}
 		}
 		else
 		{
-			if (skip)
-			{
-				pti += skip;
-			}
-			else
-			{
-				pti++;
-			}
+			pti += skip;
 		}
 	}
 	*pto = 0;
@@ -288,7 +275,7 @@ void add_line_buffer(struct session *ses, char *line, int prompt)
 	{
 		if (ses->log->file)
 		{
-			logit(ses, ses->scroll->input, ses->log->file, LOG_FLAG_LINEFEED);
+			logit(ses, ses->scroll->input, ses->log->file, LOG_FLAG_LINEFEED|LOG_FLAG_UPDATE);
 		}
 	}
 
@@ -380,7 +367,7 @@ void buffer_print(struct session *ses, int index, int start, int end)
 		}
 		else
 		{
-			print_stdout(0, 0, "%s", temp);
+			puts_stdout(0, 0, temp, TRUE);
 
 			add_line_screen(ses, temp, ses->cur_row);
 
@@ -395,7 +382,7 @@ void buffer_print(struct session *ses, int index, int start, int end)
 		{
 			word_wrap_split(ses, buffer->str, temp, ses->wrap, start, end, 0, &height, &width);
 
-			print_stdout(0, 0, "%s", temp);
+			puts_stdout(0, 0, temp, TRUE);
 
 			add_line_screen(ses, temp, ses->cur_row);
 
@@ -420,7 +407,7 @@ void buffer_print(struct session *ses, int index, int start, int end)
 
 					str_len = strip_vt102_strlen(ses, pti);
 
-					print_stdout(0, 0, "%s", pti);
+					puts_stdout(0, 0, pti, TRUE);
 
 					add_line_screen(ses, pti, ses->cur_row);
 
@@ -694,7 +681,7 @@ DO_BUFFER(buffer_clear)
 		min = ses->scroll->used + min;
 	}
 
-	min = URANGE(1, min, ses->scroll->used - 1);
+	min = URANGE(0, min, ses->scroll->used - 1);
 
 	if (*arg2 == 0)
 	{
@@ -709,7 +696,7 @@ DO_BUFFER(buffer_clear)
 			max = ses->scroll->used + max;
 		}
 
-		max = URANGE(1, max, ses->scroll->used - 1);
+		max = URANGE(0, max, ses->scroll->used - 1);
 	}
 
 	if (min > max)
@@ -734,6 +721,11 @@ DO_BUFFER(buffer_clear)
 
 	ses->scroll->used -= range;
 	ses->scroll->line = URANGE(-1, ses->scroll->line - range, ses->scroll->used - 1);
+
+	if (ses->scroll->used == 0)
+	{
+		add_line_buffer(ses, "", 0);
+	}
 }
 
 DO_BUFFER(buffer_up)
@@ -750,7 +742,7 @@ DO_BUFFER(buffer_up)
 
 	if (*arg)
 	{
-		arg = sub_arg_in_braces(ses, arg, arg1, GET_ONE, SUB_VAR|SUB_FUN);
+		arg = sub_arg_in_braces(ses, arg, arg1, GET_ALL, SUB_VAR|SUB_FUN);
 	}
 
 	if (is_math(ses, arg1))
@@ -799,7 +791,7 @@ DO_BUFFER(buffer_down)
 
 	if (*arg)
 	{
-		arg = sub_arg_in_braces(ses, arg, arg1, GET_ONE, SUB_VAR|SUB_FUN);
+		arg = sub_arg_in_braces(ses, arg, arg1, GET_ALL, SUB_VAR|SUB_FUN);
 	}
 
 	if (is_math(ses, arg1))
@@ -856,7 +848,7 @@ DO_BUFFER(buffer_jump)
 {
 	int line;
 
-	arg = sub_arg_in_braces(ses, arg, arg1, GET_ONE, SUB_VAR|SUB_FUN);
+	arg = sub_arg_in_braces(ses, arg, arg1, GET_ALL, SUB_VAR|SUB_FUN);
 
 	line = get_number(ses, arg1);
 
@@ -1044,7 +1036,7 @@ DO_BUFFER(buffer_get)
 	{
 		min = ses->scroll->used + min;
 	}
-	min = URANGE(1, min, ses->scroll->used - 1);
+	min = URANGE(0, min, ses->scroll->used - 1);
 
 	arg = sub_arg_in_braces(ses, arg, arg2, GET_ONE, SUB_VAR|SUB_FUN);
 
@@ -1061,7 +1053,7 @@ DO_BUFFER(buffer_get)
 	{
 		max = ses->scroll->used + max;
 	}
-	max = URANGE(1, max, ses->scroll->used - 1);
+	max = URANGE(0, max, ses->scroll->used - 1);
 
 	if (min > max)
 	{
