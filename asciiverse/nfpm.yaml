@@ -18,7 +18,7 @@ priority: optional
 maintainer: Asciiverse <packages@asciiverse.sh>
 vendor: Asciiverse
 homepage: https://github.com/theasciiverse/tintin
-license: GPL-3.0-or-later
+license: LGPL-2.1-or-later
 conflicts: [tintin++]
 provides: [tintin++]
 description: |
@@ -30,7 +30,7 @@ contents:
     dst: /usr/bin/tt++
     file_info:
       mode: 0755
-  - src: COPYING
+  - src: LICENSE
     dst: /usr/share/doc/tintin-asciiverse/copyright
     file_info:
       mode: 0644

@@ -1,9 +1,12 @@
 # Changes from upstream
 
 This is the Asciiverse packaging of [TinTin++](https://github.com/scandum/tintin)
-by Igor van den Hoven and contributors, built from upstream's 2.02.61 tag.
-Upstream is the `upstream` remote; the `asciiverse` branch carries the
-changes below.
+by Igor van den Hoven and contributors, built from upstream's commit
+`fa63032` (2026-12-04), which reports itself as 2.02.62b,
+merged on 2026-12-06. Upstream is the `upstream` remote; the
+`asciiverse` branch carries the changes below. Upstream rewrote its history
+after 2.02.61, so the 2.02.62 merge used upstream's 2.02.61 commit (`010881e`,
+the same tree as our `3f0e6bd`) as its base.
 
 ## Code
 
@@ -11,9 +14,8 @@ None. TinTin++ is built exactly as released.
 
 ## License
 
-2.02.61 is GPL-3.0-or-later (its COPYING file and every source header).
-Upstream added an LGPL-2.1 LICENSE file in 2.02.62 (August 2026, not
-released when this was packaged), so later versions may change license.
+TinTin++ is LGPL-2.1-or-later since 2.02.62 (its LICENSE file and every
+source header); the archives and packages ship LICENSE.
 
 ## Packaging (new files, no upstream code touched)
 
@@ -26,7 +28,8 @@ released when this was packaged), so later versions may change license.
 - `asciiverse/nfpm.yaml`: .deb, .rpm, .apk and Arch packages, named
   `tintin-asciiverse` so they never collide with a distribution's own
   tintin++ (they conflict with it and install the same tt++ command).
-- `.github/workflows/release.yml`: builds all of it on a tag.
+- `.github/workflows/release.yml`: builds all of it on a tag. Upstream's
+  own CI workflow (`.github/workflows/build.yml`) is left out.
 
 ## Encryption
 

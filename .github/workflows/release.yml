@@ -6,7 +6,7 @@
 # For everyone else: .deb, .rpm, .apk and Arch packages from the same static
 # Linux binary, made by nfpm (asciiverse/nfpm.yaml).
 #
-# Tags look like v2.02.61-av.1: upstream's version, then our packaging
+# Tags look like v2.02.61-av.1 or v2.02.62b-av.1: upstream's version, then our packaging
 # release. Runs on a pushed tag, or by hand for an existing tag.
 #
 # Linux: fully static in Alpine (asciiverse/build-static.sh), GnuTLS built
@@ -58,7 +58,7 @@ jobs:
         run: |
           # the binary sits at the top of the archive, where av looks for it
           mkdir -p stage dist
-          cp "src/$BIN" COPYING README stage/
+          cp "src/$BIN" LICENSE README stage/
           tar -czf "dist/$ID-${{ matrix.target }}.tar.gz" -C stage .
 
       - name: System packages
@@ -91,7 +91,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p stage dist
-          cp "src/$BIN" COPYING README stage/
+          cp "src/$BIN" LICENSE README stage/
           tar -czf "dist/$ID-aarch64-apple-darwin.tar.gz" -C stage .
 
       - uses: actions/upload-artifact@v4
