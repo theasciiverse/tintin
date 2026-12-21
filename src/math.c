@@ -1081,7 +1081,12 @@ void mathexp_compute(struct session *ses, struct math_node *node)
 			break;
 
 		case EXP_OP_DIVIDE:
-			if (node->next->val == 0)
+			if (precision == 0 && (long long) node->next->val == 0)
+			{
+				show_debug(ses, LIST_VARIABLE, NULL, "#DEBUG MATH: INTEGER DIVISION BY ZERO.");
+				value = 0;
+			}
+			else if (node->next->val == 0)
 			{
 				show_debug(ses, LIST_VARIABLE, NULL, "#DEBUG MATH: DIVISION BY ZERO.");
 				value = 0;

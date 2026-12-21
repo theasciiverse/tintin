@@ -408,7 +408,6 @@ void update_sessions(void)
 
 			if (HAS_BIT(ses->flags, SES_FLAG_CONNECTED))
 			{
-
 				while (TRUE)
 				{
 					FD_SET(ses->socket, &read_fd);
@@ -430,7 +429,15 @@ void update_sessions(void)
 					{
 						if (read_buffer_mud(ses) == FALSE)
 						{
-							readmud(ses);
+							if (gtd->mud_output_len)
+							{
+								readmud(ses);
+							}
+
+							if (ses->check_output)
+							{
+								process_more_output(ses, "", FALSE);
+							}
 
 							SET_BIT(ses->flags, SES_FLAG_LINKLOST);
 
