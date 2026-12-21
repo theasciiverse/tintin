@@ -2,8 +2,8 @@
 
 This is the Asciiverse packaging of [TinTin++](https://github.com/scandum/tintin)
 by Igor van den Hoven and contributors, built from upstream's commit
-`fa63032` (2026-12-04), which reports itself as 2.02.62b,
-merged on 2026-12-06. Upstream is the `upstream` remote; the
+`f640973` (2026-12-13), which reports itself as 2.02.62b,
+merged on 2026-12-21. Upstream is the `upstream` remote; the
 `asciiverse` branch carries the changes below. Upstream rewrote its history
 after 2.02.61, so the 2.02.62 merge used upstream's 2.02.61 commit (`010881e`,
 the same tree as our `3f0e6bd`) as its base.
