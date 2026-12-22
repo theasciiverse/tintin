@@ -39,7 +39,9 @@ inc="-I$(brew --prefix gmp)/include -I$(brew --prefix nettle)/include -DCRAU_MAY
 ln -sf "$work/gnutls/lib/libgnutls.a" "$static/"
 
 cd src
-./configure CPPFLAGS="-I$work/gnutls/include -I$(brew --prefix pcre2)/include" \
+# no zstd: Homebrew's (in /usr/local on Intel, on the default search path)
+# is a dylib; the arm64 build never found it, so both builds match
+./configure ac_cv_header_zstd_h=no ac_cv_lib_zstd_ZSTD_compress=no CPPFLAGS="-I$work/gnutls/include -I$(brew --prefix pcre2)/include" \
   LDFLAGS="-L$static" LIBS="-lgnutls -lhogweed -lnettle -lgmp -framework Security -framework CoreFoundation" >/dev/null
 grep -q "HAVE_GNUTLS_H 1" config.h
 CFLAGS="-I$work/gnutls/include -I$(brew --prefix pcre2)/include" make -j"$(sysctl -n hw.ncpu)" >/dev/null
