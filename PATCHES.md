@@ -38,10 +38,15 @@ instead of checking them against certificate authorities: the first
 connection saves the server's certificate in ~/.tintin/ssl/, and later
 connections warn if it changes or expires (like SSH).
 
+## macOS on Intel
+
+- Built since v2.02.62b-av.3 on `macos-15-intel`, natively, by the same
+  `asciiverse/build-macos.sh`: Homebrew's static libraries there are the
+  Intel ones the arm64 runner lacked.
+
 ## Not built
 
 - Windows: upstream ships WinTin++, which bundles Cygwin and Mintty.
-- Intel Macs: needs Homebrew's Intel libraries on the build runner.
 
 ## Ours
 
